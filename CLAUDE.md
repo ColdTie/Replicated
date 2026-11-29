@@ -789,6 +789,10 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
   or Glimmerfield could not be flown to; a hand-made world's index is now allowed.
 - Verified: build, `check-mind-tools`, `deno check`; every copy has 20 to 27 hand-made worlds within `day.travelLy`.
 
+### Maker 2026-11-29 am
+- No wishes open. Thales tried twice to fly to Mirrorfen and was refused (his work keeps him home): his day's context
+  no longer lists stars and worlds his ship can reach, and says he does not fly (`mind` function). `docs/days/2026-11-29-am.md`.
+
 ### Maker 2026-11-25 pm
 - Two carried wishes (threshold 3 of 7), built in part. Tamsin's **Chimewater** (4): pale sand flats under a shallow
   sea on GLIESE 1012 b (`planets.json chimewater`, `floor.json chimewater`), **chimeglass** (icon 40). Thales'

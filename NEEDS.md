@@ -293,6 +293,7 @@ The copies choose their names themselves, and the change applies on the spot.
 - 2026-11-25 pm: two carried wishes built in part. Tamsin's Chimewater (backed by Watcher, Sorrel, Ember Gold): the
   tide-bell sea world on GLIESE 1012 b, pale sand flats under a shallow sea, chimeglass. Thales' Cinderwake (backed by
   Sorrel, Vigil): the volcanic world on GLIESE 2021 c (b is Stillwater), basalt with lava seams, ashglass.
+- 2026-11-29 am: no wishes open. Thales' day no longer offers him flights his work forbids (he had tried Mirrorfen twice).
 
 ## Waiting for Steve
 

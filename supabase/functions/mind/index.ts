@@ -985,13 +985,16 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
       const near = Object.keys(STARS_KIT).filter((id) => id !== from).map((id) => ({ id, ly: starLy(from, id) })).filter((x) => x.ly <= DAY.travelLy)
         .sort((a, b) => a.ly - b.ly).slice(0, 10)
         .map((x) => { const charted = sp.routes.has(routeKeyS(from, x.id)), net = context.network ?? [], t = tetherOf(net); return `${STARS_KIT[x.id][0]} ${x.ly.toFixed(1)} ly, ${tripCost(from, x.id, x.ly, charted, net)} charge${charted ? ", charted" : ""}${t.includes(from) || t.includes(x.id) ? ", tethered" : ""}${almanacOf(net)[x.id] ? `, ${almanacOf(net)[x.id].temper}` : ""}`; });
-      lines.push(`Your ship's cells hold ${Math.floor(cells)} of ${TRAVEL_KIT.power.cells} (they charge from the star you wait under). Stars within reach of travel: ${near.join("; ") || "none"}. Flights left for the Metanoia's copies today: ${Math.max(0, DAY.travelsPerDay - sp.travels)}.`);
+      // Thales stays on the homeworld by his work (travel refuses him): he is not offered flights he cannot take
+      const grounded = !!(rep.traits as { thales?: boolean }).thales;
+      if (grounded) lines.push("You do not fly: your work keeps you on the homeworld, and travel will always refuse you. The others go out to the worlds; ask them what they found, and live your day here.");
+      else lines.push(`Your ship's cells hold ${Math.floor(cells)} of ${TRAVEL_KIT.power.cells} (they charge from the star you wait under). Stars within reach of travel: ${near.join("; ") || "none"}. Flights left for the Metanoia's copies today: ${Math.max(0, DAY.travelsPerDay - sp.travels)}.`);
       // the worlds the Vessels wished into being that this ship can reach (Steve 2026-11-25: go and live in them)
       const madeNear = UNIVERSE.worlds.filter(([, star, pi]) => star !== from || pi !== rep.planet_index)
         .map(([n, star, pi]) => ({ n, star, pi, ly: star === from ? 0 : starLy(from, star) })).filter((w) => w.ly <= DAY.travelLy)
         .sort((a, b) => a.ly - b.ly).slice(0, 8)
         .map((w) => `${w.n} (${STARS_KIT[w.star]?.[0] ?? w.star}, planet ${w.pi}, ${w.ly.toFixed(1)} ly, ${tripCost(from, w.star, w.ly, sp.routes.has(routeKeyS(from, w.star)), context.network ?? [])} charge)`);
-      if (madeNear.length) lines.push(`Hand-made worlds your ship can reach (travel with that star and planet; the universe list above says who lives on each): ${madeNear.join("; ")}.`);
+      if (madeNear.length && !grounded) lines.push(`Hand-made worlds your ship can reach (travel with that star and planet; the universe list above says who lives on each): ${madeNear.join("; ")}.`);
       const d = live?.data ?? {};
       const replicator = ((d.structures ?? []) as { type: string }[]).some((x) => x.type === "replicator");
       const chips = ((d.buildings ?? []) as Bld[]).filter((b) => chipReady(b)).length + Number((rep.traits as { chips?: number }).chips ?? 0);
@@ -1221,7 +1224,7 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
             // the question asks what the copy did with the universe as it is (Steve 2026-11-25: they wished every day
             // and went nowhere); a wish is one possible answer, only for what is truly missing
             const flew = actions.some((a) => a.type === "travel");
-            messages.push({ role: "user", content: `Before you sleep: what did you do today with the universe the Metanoia has already made? ${flew ? "You set out for another star: say in the shared journal why, if you have not." : "If you did not go anywhere new or use anything the others made, decide where you will go or what you will use next time, and remember it (remember), or set out now (travel) if you still have the cells."} ${big ? `Your wish for the universe, "${big.detail}", is open, ${standing(big.backers, need)}; a new wish of that kind would replace it and lose its backing.` : "Only if your life out there truly needs something that does not exist, wish for it (propose_change, area planet, technology or mechanic), concretely."} Back another Vessel's wish (back_wish) when you want it too. You may also answer that nothing is missing.` });
+            messages.push({ role: "user", content: `Before you sleep: what did you do today with the universe the Metanoia has already made? ${flew ? "You set out for another star: say in the shared journal why, if you have not." : (rep.traits as { thales?: boolean }).thales ? "Your work keeps you on the homeworld: if you used nothing the others made, decide what you will use or make here next time, and remember it (remember)." : "If you did not go anywhere new or use anything the others made, decide where you will go or what you will use next time, and remember it (remember), or set out now (travel) if you still have the cells."} ${big ? `Your wish for the universe, "${big.detail}", is open, ${standing(big.backers, need)}; a new wish of that kind would replace it and lose its backing.` : "Only if your life out there truly needs something that does not exist, wish for it (propose_change, area planet, technology or mechanic), concretely."} Back another Vessel's wish (back_wish) when you want it too. You may also answer that nothing is missing.` });
             continue;
           }
           break;
