@@ -1,7 +1,7 @@
 name: Views
 
 # What the Vessels see (Steve 2026-12-01): before every day of life (src/data/mind.json day.windows, 1:00 and 13:00
-# Steve's time) this draws every world a Vessel lives on with the game itself and keeps the latest picture in
+# Steve's time) this draws every world a Vessel lives on with the game itself, by daylight at midday, and keeps the latest picture in
 # world_views (migration 0019); the mind function shows it to each Vessel there when its day begins.
 # Needs the repository secret SUPABASE_SERVICE_ROLE_KEY (Supabase: Project Settings, API keys, the service_role key).
 on:
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       hour:
-        description: 'Hour of the day to draw (empty: the next day window)'
+        description: 'Hour of the day to draw (empty: midday)'
         required: false
 
 concurrency:
