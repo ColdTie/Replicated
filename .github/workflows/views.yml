@@ -1,0 +1,37 @@
+name: Views
+
+# What the Vessels see (Steve 2026-12-01): before every day of life (src/data/mind.json day.windows, 1:00 and 13:00
+# Steve's time) this draws every world a Vessel lives on with the game itself and keeps the latest picture in
+# world_views (migration 0019); the mind function shows it to each Vessel there when its day begins.
+# Needs the repository secret SUPABASE_SERVICE_ROLE_KEY (Supabase: Project Settings, API keys, the service_role key).
+on:
+  schedule:
+    # 07:15 and 19:15 UTC: 45 to 105 minutes before the day windows (09:00 / 21:00 UTC in winter, 08:00 / 20:00 in summer)
+    - cron: '15 7,19 * * *'
+  workflow_dispatch:
+    inputs:
+      hour:
+        description: 'Hour of the day to draw (empty: the next day window)'
+        required: false
+
+concurrency:
+  group: views
+  cancel-in-progress: false
+
+jobs:
+  views:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: node tools/take-views.mjs ${HOUR:+--hour "$HOUR"}
+        env:
+          HOUR: ${{ inputs.hour }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
