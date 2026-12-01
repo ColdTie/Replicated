@@ -601,6 +601,8 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
 - The first pictures were taken by hand (`--mgmt`) for the 2026-12-01 1:00 window. Until Steve adds the secret, the
   job fails and the days use the last picture while it is under 14 hours old.
 - Verified: build, `check-mind-tools`, `deno check`, a dry run and a real run over all six worlds (1:00 and 13:00).
+- The copies' flights: 12 in any 24 hours per galaxy (`mind.json day.travelsPerDay`, was 5; Steve: "Raise the flight
+  limit" after the first day with sight found the five spent the day before).
 - Every picture is drawn at midday (Steve: "Take every picture at midday instead"; `mind.json sight.hour` 12; `--window`
   draws the day window's hour instead).
 
