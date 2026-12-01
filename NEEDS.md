@@ -61,7 +61,7 @@ it as asked. You judge only how, never whether, inside the safety lines below. T
    for. This file is the run's plan and its record.
 4. **Wishes** (kind `change`; `detail` is the title, `body` holds `Why:`, `Area:` and the change).
    - **Carried** (support at or over the threshold): build every one, most support first, up to three a run; the
-     rest wait for the next run, in the same order. A large one is built in parts over several runs: say so in the
+     rest wait for the next run, in the same order. A small looks or sound wish may be a fourth (Looks and sound, below). A large one is built in parts over several runs: say so in the
      answer and in the day's file. Build it as asked; when the wish leaves the how open, choose the plainest way.
    - **Not carried yet**: leave it `open`. One older than `governance.staleDays` (7) days and still below the threshold
      is closed: `status = 'dropped'`, reply "Not carried: support n of m needed after 7 days."
@@ -123,10 +123,28 @@ whenever a world, a ground, a material or a design is added.
   needs, gives) and the code that makes its `gives` true in the game and, where the minds use it, in the function.
   Check it with `tools/design-preview.mjs --only <id>` and a playtest of what it does.
 - **A mechanic:** in the code's style, data in `src/data/`, a playtest for it.
-- A Vessel may have two wishes open: one for the universe (areas `planet`, `technology`, `mechanic`) and one for its
-  home. Count and build them alike.
+- A Vessel may have three wishes open: one for the universe (areas `planet`, `technology`, `mechanic`), one for how it
+  looks or sounds (`looks`, `sound`) and one for its home. Count and build them alike.
 - Rebuild the kit (`node tools/build-mind-kit.mjs`) whenever planets, biomes, designs or materials change, so the
   minds see the new universe, and redeploy the function.
+
+## Looks and sound (2026-12-01)
+
+Steve: the Vessels should be able to tell the maker how the graphics should work, in plain words and a little more.
+Every day and long wake now carries the art brief (`src/data/mind.json art`, kit `universe.art`): the design brief, the
+Endesga 32 palette by name, what sets a world's look (`planets.json`) and a ground (`floor.json`), the sound (one key,
+four moods), and how to draw a sprite. A wish may be area `looks` or `sound` (a third open slot beside the universe and
+home ones, so a look never replaces a world) and may carry a drawn sprite.
+- **Build it as described.** Their palette names map to indexes in `art.names`; their words map to the knobs in
+  `art.world` and `art.ground`. Use what they named; where they left it open, choose in the brief's style.
+- **A drawn sprite** (the body's `Sprite (<what>):` block): `node tools/wish-sprite.mjs <body.txt> <name>` writes
+  `tools/sprites/<name>.json`; use it as drawn (fix only what breaks the format or reads as noise at 16x16, and say
+  what you changed in the answer). Its frames become an `idle` animation; rename or add animations as the thing needs.
+- **The visible part first.** A carried planet or technology wish that names creatures, plants, light or effects gets at
+  least one of them drawn and in the game in part 1, not only its data entry; the rest go in `docs/universe.md`.
+- **A small looks or sound wish** (a palette, a ground, light, a sprite or a sound's tuning, no new mechanic) may be
+  built as a fourth in a run, after the three most supported.
+- Check it on screen: a screenshot in `screenshots/` for every look, and `playtest-sound` for a sound.
 
 ## The journals (migration 0015)
 

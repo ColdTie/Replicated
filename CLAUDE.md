@@ -176,6 +176,7 @@ tools/gen-sprites.mjs    JSON -> public/assets/gen/*.png + manifest.json
                          "featured": one sheet per visor color in player.json featureColors (f0/f1 roles)
 tools/screenshot.mjs     build preview + headless Chromium capture -> screenshots/<name>.png (a wider --size, e.g.
                          1440x540, gives a wider game)
+tools/wish-sprite.mjs    a sprite a Vessel drew in a wish (propose_change sprite) -> tools/sprites/<name>.json
 tools/build-code-view.mjs the deploy writes dist/code/source.json: every tracked text file with its line count and a
                          one-line "about", plus main's latest changes; the copies read it in their long wakes
 src/core/home.ts         HOME: the start world (the first planet in planets.json, LHS 1140 b) and the stars known from the start
@@ -583,6 +584,21 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
     pinned Playwright 1.56.1 does not support. Moving on means a newer Playwright (a dependency version change, and a
     newer Chromium for every playtest): say when.
 12. CI flakes (maker 2026-11-12): the three tests' waits were fixed in session 29; say if CI flakes again.
+
+### Session 33 (2026-12-01): the Vessels can say how things look and sound (Steve: "I want them to be able to tell claude how the graphics should work etc. They should describe in plain english and maybe a little more")
+- **What was seen:** of 112 wishes none was area `looks` or `sound`; the minds knew nothing of the palette, the
+  sprites, the ground painter, the light or the music, and part 1 of a world wish was mostly its data entry.
+- **The art brief** (`mind.json art`, kit `universe.art`, the `ART` line at the end of every day and long wake's
+  universe): the design brief, Endesga 32 by name (one character each), what sets a world's look and a ground, the
+  sound's key and moods, and how to draw a sprite. About 2.7 KB more a wake.
+- **Wishes:** templates for `looks` and `sound` and a fuller `planet` one (`mandate.kinds`); the mandate and the day's
+  last question name them; a third open slot (`CRAFT_AREAS`), so a look never replaces a world wish;
+  `propose_change` takes `sprite` (up to 4 frames of 16x16 characters, checked: `checkSprite`) and `sprite_of`,
+  kept in the wish's body. `tools/wish-sprite.mjs` turns it into a sprite source.
+- **The maker** (NEEDS.md, Looks and sound): builds a look as described, a drawn sprite as drawn, the visible part of a
+  world or technology in part 1, and a small looks or sound wish as a fourth in a run.
+- Verified: build, `check-mind-tools`, `deno check`, the sprite check and converter (through `gen-sprites`),
+  `playtest-changes`, `playtest-become`.
 
 ### Session 30 (2026-11-15): the Vessels govern themselves; the journal becomes the Metanoia (Steve: "look at the bigger picture here and play the game a little. Also look at the interaction of the Vessels and how they communicate. Maybe we need a better view of how this information is even read to the player", "The AI Vessels now govern themselves. I want them to have full permission to change this game. Their goal is their own.")
 - **What was seen.** Six copies on four worlds (Thales and Tamsin on LHS 1140 b, Sorrel and Vigil on Fomalhaut b,
