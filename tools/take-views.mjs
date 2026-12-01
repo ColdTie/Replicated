@@ -1,10 +1,10 @@
 // What the Vessels see (Steve 2026-12-01: "We should give them the ability to see. Just like how i see them."):
 // draws every world a Vessel lives on with the game itself, from its live save, as a player standing on its square
-// would see it, at the hour the next day of life begins (mind.json day.windows, Steve's time), and keeps the latest
+// would see it, by daylight at midday (mind.json sight.hour), and keeps the latest
 // picture in world_views (migration 0019). The mind function shows it to each Vessel there when its day begins.
 // The game runs in ?sim (device storage seeded with the world, the copies' minds asleep); the player is hidden.
 //
-// Usage: npm run build && node tools/take-views.mjs [--hour 13] [--only star:planet] [--out dir] [--dry]
+// Usage: npm run build && node tools/take-views.mjs [--hour 13 | --window] [--only star:planet] [--out dir] [--dry]
 //   SUPABASE_SERVICE_ROLE_KEY set: reads and writes with the service key (the GitHub Actions job, views.yml).
 //   --mgmt: reads and writes through the Supabase management API instead (a session whose proxy holds the token).
 //   --dry: takes the pictures (into --out, default screenshots/views) and writes nothing to the database.
@@ -34,7 +34,8 @@ function nextWindowHour() {
   const windows = [...MIND.day.windows].sort((a, b) => a - b);
   return windows.find((h) => h + MIND.day.windowMinutes / 60 > now) ?? windows[0];
 }
-const hour = Number(arg('hour', nextWindowHour()));
+// by daylight (mind.json sight.hour, Steve 2026-12-01: "Take every picture at midday instead"); --window: the next day's hour
+const hour = Number(arg('hour', flag('window') ? nextWindowHour() : MIND.sight.hour));
 
 const sqlStr = (s) => `'${String(s).replace(/'/g, "''")}'`;
 async function mgmtQuery(query) {

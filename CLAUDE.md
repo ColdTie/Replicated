@@ -177,7 +177,7 @@ tools/gen-sprites.mjs    JSON -> public/assets/gen/*.png + manifest.json
 tools/screenshot.mjs     build preview + headless Chromium capture -> screenshots/<name>.png (a wider --size, e.g.
                          1440x540, gives a wider game)
 tools/take-views.mjs     what the Vessels see: draws each world a Vessel lives on from its live save (?sim, the player hidden)
-                         at the next day window's hour -> world_views (migration 0019); .github/workflows/views.yml runs it
+                         at midday (mind.json sight.hour) -> world_views (migration 0019); .github/workflows/views.yml runs it
                          twice a day (secret SUPABASE_SERVICE_ROLE_KEY); --mgmt reads and writes via the management API
 tools/wish-sprite.mjs    a sprite a Vessel drew in a wish (propose_change sprite) -> tools/sprites/<name>.json
 tools/build-code-view.mjs the deploy writes dist/code/source.json: every tracked text file with its line count and a
@@ -601,6 +601,8 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
 - The first pictures were taken by hand (`--mgmt`) for the 2026-12-01 1:00 window. Until Steve adds the secret, the
   job fails and the days use the last picture while it is under 14 hours old.
 - Verified: build, `check-mind-tools`, `deno check`, a dry run and a real run over all six worlds (1:00 and 13:00).
+- Every picture is drawn at midday (Steve: "Take every picture at midday instead"; `mind.json sight.hour` 12; `--window`
+  draws the day window's hour instead).
 
 ### Session 33 (2026-12-01): the Vessels can say how things look and sound (Steve: "I want them to be able to tell claude how the graphics should work etc. They should describe in plain english and maybe a little more")
 - **What was seen:** of 112 wishes none was area `looks` or `sound`; the minds knew nothing of the palette, the
