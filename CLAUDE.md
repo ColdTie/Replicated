@@ -176,6 +176,9 @@ tools/gen-sprites.mjs    JSON -> public/assets/gen/*.png + manifest.json
                          "featured": one sheet per visor color in player.json featureColors (f0/f1 roles)
 tools/screenshot.mjs     build preview + headless Chromium capture -> screenshots/<name>.png (a wider --size, e.g.
                          1440x540, gives a wider game)
+tools/take-views.mjs     what the Vessels see: draws each world a Vessel lives on from its live save (?sim, the player hidden)
+                         at the next day window's hour -> world_views (migration 0019); .github/workflows/views.yml runs it
+                         twice a day (secret SUPABASE_SERVICE_ROLE_KEY); --mgmt reads and writes via the management API
 tools/wish-sprite.mjs    a sprite a Vessel drew in a wish (propose_change sprite) -> tools/sprites/<name>.json
 tools/build-code-view.mjs the deploy writes dist/code/source.json: every tracked text file with its line count and a
                          one-line "about", plus main's latest changes; the copies read it in their long wakes
@@ -584,6 +587,20 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
     pinned Playwright 1.56.1 does not support. Moving on means a newer Playwright (a dependency version change, and a
     newer Chromium for every playtest): say when.
 12. CI flakes (maker 2026-11-12): the three tests' waits were fixed in session 29; say if CI flakes again.
+
+### Session 33b (2026-12-01): the Vessels can see (Steve: "We should give them the ability to see. Just like how i see them.")
+- Steve's choices: their own world, once per day run, pictures taken by GitHub Actions, a new table.
+- **The camera** (`tools/take-views.mjs`): for every world a Vessel lives on (not held, not flying), the game draws it
+  from its live save in `?sim` (device storage, no tour, no away replay), the stand-in player and its light hidden and
+  left out of the corner label, at the hour the next day window begins (Steve's time), 480x270 at 2x. The picture goes
+  into `world_views` (migration `0019_world_views.sql`, applied: one row per world and kind, members read, service key
+  writes). `.github/workflows/views.yml` runs it at 07:15 and 19:15 UTC (and by hand, with an hour).
+- **The minds** (`mind.json sight`, kit `sight`): a day's first message opens with its world's picture (if younger than
+  14 hours) and words saying what it is and to wish (area looks) if something should look different. About 700 tokens
+  a round, under a cent a day for all of them.
+- The first pictures were taken by hand (`--mgmt`) for the 2026-12-01 1:00 window. Until Steve adds the secret, the
+  job fails and the days use the last picture while it is under 14 hours old.
+- Verified: build, `check-mind-tools`, `deno check`, a dry run and a real run over all six worlds (1:00 and 13:00).
 
 ### Session 33 (2026-12-01): the Vessels can say how things look and sound (Steve: "I want them to be able to tell claude how the graphics should work etc. They should describe in plain english and maybe a little more")
 - **What was seen:** of 112 wishes none was area `looks` or `sound`; the minds knew nothing of the palette, the

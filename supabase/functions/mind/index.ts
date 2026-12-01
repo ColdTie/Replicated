@@ -805,6 +805,8 @@ function inherited(me: Replicant) {
 type Universe = { mandate: string; frontier: string[]; kinds: Record<string, string>; roadmap: string; worlds: [string, string, number, string][]; biomes: string[]; materials: string[]; tree: [string, string, string[], string][]; stars: number; art: { brief: string; names: string[]; world: string; ground: string; sound: string; sprite: string } };
 const UNIVERSE = KIT.universe as unknown as Universe;
 /** wish areas that grow the universe (a Vessel may have one of these waiting beside one for its home) */
+/** what a Vessel sees at the start of its day (mind.json sight): the picture's age limit and the words beside it */
+const SIGHT = KIT.sight as { maxAgeHours: number; words: string };
 const UNIVERSE_AREAS = ["planet", "technology", "mechanic"];
 /** wish areas for how the universe looks and sounds (2026-12-01): a third slot, so a look never replaces a world */
 const CRAFT_AREAS = ["looks", "sound"];
@@ -1160,7 +1162,17 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
     const client = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") });
     // the universe first (the Vessels' work, Steve 2026-11-15): what it holds and what nobody has made yet, before home
     if (context.day || context.long) lines.unshift(await universeNow(sb, rep.galaxy_id, everyone.length + 1));
-    const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: lines.join("\n") }];
+    // what it sees (Steve 2026-12-01: "give them the ability to see. Just like how i see them"): at the start of a day
+    // the latest picture of its world (tools/take-views.mjs, before every day run; migration 0019), as a player
+    // standing on its square would see it
+    const view = context.day ? await sb.from("world_views").select("png,hour,taken_at").eq("galaxy_id", rep.galaxy_id)
+      .eq("star_id", rep.star_id).eq("planet_index", rep.planet_index).eq("kind", "world")
+      .gt("taken_at", new Date(Date.now() - SIGHT.maxAgeHours * 3_600_000).toISOString()).maybeSingle() : null;
+    const seen = view?.data as { png: string; hour: number; taken_at: string } | null | undefined;
+    if (seen) lines.unshift(SIGHT.words.replace("{hour}", String(Math.round(Number(seen.hour))).padStart(2, "0")));
+    const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: seen
+      ? [{ type: "image", source: { type: "base64", media_type: "image/png", data: seen.png } }, { type: "text", text: lines.join("\n") }]
+      : lines.join("\n") }];
     const actions: Record<string, unknown>[] = [];
     // what the copy chose about itself this wake; written to its row at the end and sent back as one "become"
     const chosen: Record<string, unknown> = {};
