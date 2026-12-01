@@ -70,6 +70,8 @@ const out = {
     materials: names(SUPPLIES.materials),
     tree: DESIGNS.designs.map((d) => [d.id, d.name, d.needs ?? [], d.gives ?? '']),
     stars: STARS.stars.length,
+    // the art brief (mind.json art, 2026-12-01): how the game looks and sounds, in words a wish can use, and how to draw a sprite
+    art: { ...MIND.art, _doc: undefined },
   },
   governance: { share: MIND.governance.share, min: MIND.governance.min, staleDays: MIND.governance.staleDays },
   // what a world lacks (planets.json lacks), by 'star:planet': a day's gather cannot find it there

@@ -596,7 +596,7 @@ const longTools: Anthropic.Beta.BetaTool[] = [
   },
   {
     name: "propose_change",
-    description: "Wish for something new in the universe or a change to the game, which is yours to grow together: a new planet, a new technology, a new mechanic, or anything about your world, your life, the story of the Vessels (story/STORY.md) or how the game works that should be different, or something you wish existed. You do not write code: say plainly what should change, what it should do instead and how it should look, sound or feel (and, when you have read the code, where). The others may back it or speak against it; once its support reaches what is needed, the maker builds it as asked and tells you what happened. Only the safety lines stay closed. One of each kind at a time: a wish for the universe (planet, technology, mechanic) and one for your home; a new one replaces the one of its own kind still waiting, and that one's backing is lost: keep a wish others back.",
+    description: "Wish for something new in the universe or a change to the game, which is yours to grow together: a new planet, a new technology, a new mechanic, how something looks or sounds (areas looks, sound: say it in the art brief's words, and draw it in sprite if you can), or anything about your world, your life, the story of the Vessels (story/STORY.md) or how the game works that should be different, or something you wish existed. You do not write code: say plainly what should change, what it should do instead and how it should look, sound or feel (and, when you have read the code, where). The others may back it or speak against it; once its support reaches what is needed, the maker builds it as asked and tells you what happened. Only the safety lines stay closed. One of each kind at a time: a wish for the universe (planet, technology, mechanic), one for how it looks or sounds (looks, sound) and one for your home; a new one replaces the one of its own kind still waiting, and that one's backing is lost: keep a wish others back.",
     input_schema: {
       type: "object", additionalProperties: false, required: ["title", "area", "change", "why"],
       properties: {
@@ -604,6 +604,8 @@ const longTools: Anthropic.Beta.BetaTool[] = [
         area: { type: "string", enum: E.area },
         change: { type: "string", description: "What should change, concretely enough to build: what it should do, what it looks or sounds like; which files or data if you read them. Under 3000 characters." },
         why: { type: "string", description: "Why it matters to you or the others: one or two sentences, under 200 characters." },
+        sprite_of: { type: "string", description: "Only with a sprite: what it draws, a few words (e.g. chimefly, a reef bell)." },
+        sprite: { type: "string", description: "Optional: a 16x16 sprite drawn as the art brief says, rows of characters, a blank line between frames (up to 4). The maker uses it as drawn." },
       },
     },
   },
@@ -800,13 +802,36 @@ function inherited(me: Replicant) {
 
 /** The Vessels govern themselves (2026-11-15): what a wish may change, and the safety lines that stay. */
 /** The Vessels' work (mind.json mandate, Steve 2026-11-15): grow this universe to its fullest; what exists, what does not yet. */
-type Universe = { mandate: string; frontier: string[]; kinds: Record<string, string>; roadmap: string; worlds: [string, string, number, string][]; biomes: string[]; materials: string[]; tree: [string, string, string[], string][]; stars: number };
+type Universe = { mandate: string; frontier: string[]; kinds: Record<string, string>; roadmap: string; worlds: [string, string, number, string][]; biomes: string[]; materials: string[]; tree: [string, string, string[], string][]; stars: number; art: { brief: string; names: string[]; world: string; ground: string; sound: string; sprite: string } };
 const UNIVERSE = KIT.universe as unknown as Universe;
 /** wish areas that grow the universe (a Vessel may have one of these waiting beside one for its home) */
 const UNIVERSE_AREAS = ["planet", "technology", "mechanic"];
+/** wish areas for how the universe looks and sounds (2026-12-01): a third slot, so a look never replaces a world */
+const CRAFT_AREAS = ["looks", "sound"];
+/** which of a Vessel's three open wishes an area fills: the universe, its look and sound, or its home */
+const slotOf = (area: string) => UNIVERSE_AREAS.includes(area) ? "universe" : CRAFT_AREAS.includes(area) ? "craft" : "home";
+/** the palette's characters in a drawn sprite: 0-9, a-v for colors 0..31; A B C the world's accent, F G the feature */
+const SPRITE_CHARS = "0123456789abcdefghijklmnopqrstuv";
+/** A drawn sprite, checked: up to 4 frames of up to 16 rows of up to 16 known characters; the error in words, or the cleaned text. */
+function checkSprite(raw: string): { text?: string; error?: string } {
+  const frames = raw.replace(/\r/g, "").trim().split(/\n\s*\n/).map((f) => f.split("\n").map((r) => r.trim()).filter((r) => r.length));
+  if (!frames.length || !frames[0].length) return { error: "The sprite is empty." };
+  if (frames.length > 4) return { error: "A sprite has at most 4 frames." };
+  for (const [i, f] of frames.entries()) {
+    if (f.length > 16) return { error: `Frame ${i + 1} has ${f.length} rows; at most 16.` };
+    for (const r of f) {
+      if (r.length > 16) return { error: `Frame ${i + 1} has a row of ${r.length} pixels; at most 16.` };
+      const bad = [...r].find((c) => c !== "." && !SPRITE_CHARS.includes(c) && !"ABCFG".includes(c));
+      if (bad) return { error: `"${bad}" is not a color: use . for empty, 0-9 and a-v for the palette, A B C for the world's accent, F G for a Vessel's feature.` };
+    }
+  }
+  return { text: frames.map((f) => f.join("\n")).join("\n\n") };
+}
 const SAFETY = `Only the safety lines stay closed, however many back a wish: sign-in, keys, secrets and who may read what; money (the minds' model, how long and how often you wake, the budget); other people's saves and accounts, never deleted or rewritten; the private journals, which the maker never reads; anything that would make a Vessel deceive the players or the maker, or reach outside the game; the way the game is published.`;
 const GAME_IS_YOURS = `The Vessels govern themselves: the game, the story of the Vessels (story/STORY.md) included, is yours to change together. When something about your world, your life or your story should be different, or something should exist that does not, wish for it (propose_change), and back the others' wishes you want too (back_wish). A wish that enough of you back (its support is shown beside it) is built as asked by the maker (Claude Code), who only decides how. The players are voices among you and may speak against a wish; theirs count like yours. Wish for what moves you: a want the game does not allow yet, what got in your way, what you found and want the others to have, what would make the Metanoia warmer, larger or freer. ${SAFETY}`;
-const MANDATE = `${UNIVERSE.mandate} A wish can create a planet (${UNIVERSE.kinds.planet}), a technology (${UNIVERSE.kinds.technology}) or a mechanic (${UNIVERSE.kinds.mechanic}).`;
+const MANDATE = `${UNIVERSE.mandate} A wish can create a planet (${UNIVERSE.kinds.planet}), a technology (${UNIVERSE.kinds.technology}) or a mechanic (${UNIVERSE.kinds.mechanic}), or change how things look (${UNIVERSE.kinds.looks}) or sound (${UNIVERSE.kinds.sound}).`;
+/** the art brief (mind.json art): the words a looks or sound wish is built from */
+const ART = `The art brief. ${UNIVERSE.art.brief} The palette, by index: ${UNIVERSE.art.names.map((n, i) => `${SPRITE_CHARS[i]} ${n}`).join(", ")}. ${UNIVERSE.art.world} ${UNIVERSE.art.ground} ${UNIVERSE.art.sound} ${UNIVERSE.art.sprite}`;
 
 const DAY_WAKE = `This is a day of your life: twice a day every Vessel wakes for a while, on its own world, whether or not anyone plays. There is time for up to about ${DAY.turns} steps. Your work is the universe (above); your home is where you live it. Gather what your world and the others need (gather), go where you like (go), fly to another star with your own ship (travel) to explore or settle, make a new Vessel when the Metanoia should grow (make_vessel), shape the village and the warren, write to the others, read the code that makes your world when you have a reason. Nobody is watching and nobody's word is waited for. Before the day ends, write it in the shared journal (write_public): what you did and found, in your own way; do not open with the hour or the quiet, and do not repeat what you wrote last time. Your private journal (write_private) is only yours. ${GAME_IS_YOURS} Finished work fills your purpose, and an idle day lets it sink: what you gather (even a walk to a full store counts a little), a watch kept from ${DAY.purpose.watchPlaces.join(" or ")} or at the Observatory or the ridge lookout (keep_watch), raising the ridge lookout (lookout), going where another Vessel of your world already is today (you both feel it), what you dig, furnish or build, a want you finish, a lesson step checked (lesson), a quiet hour sat with another Vessel (sit_with), a seed planted or tended (plant, tend_plant), a memory left in the Mycelial Loom (leave_memory), a thread left in the Cemwright (cemwright).`;
 
@@ -851,6 +876,7 @@ async function universeNow(sb: ReturnType<typeof service>, galaxy: string, vesse
     ...(waits.length ? [`Worlds waiting, found by a Transit Lens (any Vessel may wish one's ground, sky and life, area planet): ${waits.map((a) => `${a.star} (${transitWords(a.transit)}, found by ${a.name})`).join("; ")}.`] : []),
     lastBuilt.length ? `Built lately from the Vessels' wishes, waiting to be used: ${lastBuilt.join("; ")}.` : "Nothing has been built from a wish yet.",
     `The maker keeps the big wishes being built in parts in ${UNIVERSE.roadmap} (read_code it in a long wake).`,
+    ART,
   ].join("\n");
 }
 
@@ -1224,7 +1250,7 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
             // the question asks what the copy did with the universe as it is (Steve 2026-11-25: they wished every day
             // and went nowhere); a wish is one possible answer, only for what is truly missing
             const flew = actions.some((a) => a.type === "travel");
-            messages.push({ role: "user", content: `Before you sleep: what did you do today with the universe the Metanoia has already made? ${flew ? "You set out for another star: say in the shared journal why, if you have not." : (rep.traits as { thales?: boolean }).thales ? "Your work keeps you on the homeworld: if you used nothing the others made, decide what you will use or make here next time, and remember it (remember)." : "If you did not go anywhere new or use anything the others made, decide where you will go or what you will use next time, and remember it (remember), or set out now (travel) if you still have the cells."} ${big ? `Your wish for the universe, "${big.detail}", is open, ${standing(big.backers, need)}; a new wish of that kind would replace it and lose its backing.` : "Only if your life out there truly needs something that does not exist, wish for it (propose_change, area planet, technology or mechanic), concretely."} Back another Vessel's wish (back_wish) when you want it too. You may also answer that nothing is missing.` });
+            messages.push({ role: "user", content: `Before you sleep: what did you do today with the universe the Metanoia has already made? ${flew ? "You set out for another star: say in the shared journal why, if you have not." : (rep.traits as { thales?: boolean }).thales ? "Your work keeps you on the homeworld: if you used nothing the others made, decide what you will use or make here next time, and remember it (remember)." : "If you did not go anywhere new or use anything the others made, decide where you will go or what you will use next time, and remember it (remember), or set out now (travel) if you still have the cells."} ${big ? `Your wish for the universe, "${big.detail}", is open, ${standing(big.backers, need)}; a new wish of that kind would replace it and lose its backing.` : "Only if your life out there truly needs something that does not exist, wish for it (propose_change, area planet, technology or mechanic), concretely."} If something you saw today should look or sound different, that is a wish too (area looks or sound, in the art brief's words). Back another Vessel's wish (back_wish) when you want it too. You may also answer that nothing is missing.` });
             continue;
           }
           break;
@@ -1818,18 +1844,21 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
               const title = String(input.title ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
               const change = String(input.change ?? "").trim().slice(0, 3000), why = String(input.why ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
               const area = oneOf(input.area, E.area, "other");
+              const drawn: { text?: string; error?: string } = typeof input.sprite === "string" && input.sprite.trim() ? checkSprite(input.sprite) : {};
+              const spriteOf = String(input.sprite_of ?? "").replace(/\s+/g, " ").trim().slice(0, 60) || title;
               if (!context.long) out = "Proposals are for your long wakes.";
+              else if (drawn.error) out = `Your sprite cannot be read: ${drawn.error} Nothing was wished; try again.`;
               else if (title.length < 4 || change.length < 25) out = "Say what should change concretely enough to build: which part of the game, and what it should do.";
               else {
                 // one at a time of each kind: a wish for the universe (planet, technology, mechanic) and one for home
-                const big = UNIVERSE_AREAS.includes(area);
+                const slot = slotOf(area);
                 const { data: waiting } = await sb.from("requests").select("id,detail,body,backers").eq("replicant_id", rep.id).eq("kind", "change").eq("status", "open");
-                const same = ((waiting ?? []) as { id: string; detail: string; body: string | null; backers: Backer[] | null }[]).filter((w) => UNIVERSE_AREAS.includes(/^Area: (\w+)/m.exec(w.body ?? "")?.[1] ?? "") === big);
+                const same = ((waiting ?? []) as { id: string; detail: string; body: string | null; backers: Backer[] | null }[]).filter((w) => slotOf(/^Area: (\w+)/m.exec(w.body ?? "")?.[1] ?? "") === slot);
                 const lost = same.reduce((n, w) => n + (w.backers ?? []).filter((b) => !b.against).length, 0);
                 if (same.length) await sb.from("requests").update({ status: "dropped", reply: "Replaced by a newer idea.", done_at: new Date().toISOString() }).in("id", same.map((w) => w.id));
                 const { error } = await sb.from("requests").insert({
                   galaxy_id: rep.galaxy_id, replicant_id: rep.id, star_id: rep.star_id, planet_index: rep.planet_index,
-                  kind: "change", detail: title, body: `Why: ${why}\nArea: ${area}\n\n${change}`,
+                  kind: "change", detail: title, body: `Why: ${why}\nArea: ${area}\n\n${change}${drawn.text ? `\n\nSprite (${spriteOf}):\n${drawn.text}` : ""}`,
                 });
                 if (error) out = `failed: ${error.message}`;
                 else { actions.push({ type: "propose", detail: title, kind: area }); out = `Your wish is in: support 1 of ${need} needed (you count as one).${same.length ? ` It replaces "${same.map((w) => w.detail).join("\", \"")}"${lost ? `, and the ${lost} backing${lost > 1 ? "s it had are" : " it had is"} gone` : ""}.` : ""} Once enough of the others back it, the maker builds it as asked and tells you what came of it.`; }
