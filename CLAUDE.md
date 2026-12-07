@@ -588,6 +588,18 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
     newer Chromium for every playtest): say when.
 12. CI flakes (maker 2026-11-12): the three tests' waits were fixed in session 29; say if CI flakes again.
 
+### Session 34 (2026-12-07): a bare world is work, not a view (Steve: "Go ahead and make those changes")
+- **What was seen:** the copies spread to Chimewater, Lanternreef, Saltglint, Cinder Sounding and Rootmere, but four of
+  the five worlds they live on have no building, and since the pictures every shared entry opened by describing the
+  same bare square; no wish in seven days; purpose 0 to 0.3 for all but Tamsin.
+- **The picture is for the copy** (`mind.json sight.words`, `DAY_WAKE`): look at what is yours to build next, never
+  describe it in the shared journal (only where it changed or matters to what was done).
+- **A world only begun** (`bareWorld` in the function: no building stands or is begun, a Nous Chip aside): its day says
+  the bare square is the first work (design_building, dig_room, gather stone, lookout; why the lamp rings are unlit
+  while no Cems are there), and a building, room or furnishing begun there adds `day.purpose.project` once, as on a
+  finished world.
+- Verified: kit rebuilt, `check-mind-tools`, `deno check`; `mind` redeployed.
+
 ### Session 33b (2026-12-01): the Vessels can see (Steve: "We should give them the ability to see. Just like how i see them.")
 - Steve's choices: their own world, once per day run, pictures taken by GitHub Actions, a new table.
 - **The camera** (`tools/take-views.mjs`): for every world a Vessel lives on (not held, not flying), the game draws it

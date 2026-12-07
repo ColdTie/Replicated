@@ -243,6 +243,8 @@ function finishedHome(d: Record<string, unknown>): number {
   const all = ((d.buildings ?? []) as Bld[]).filter((b) => !b.vetoed && b.design !== DRIFT_KIT.chip);
   return all.length && all.every((b) => standsDone(b)) ? all.length : 0;
 }
+/** A world only begun: no building stands or is begun there (a Nous Chip is no building). */
+const bareWorld = (d: Record<string, unknown>) => !((d.buildings ?? []) as Bld[]).some((b) => !b.vetoed && b.design !== DRIFT_KIT.chip);
 /** This world's Cems are awake: a seeded bed, or the homeworld's founded bed once the Printworks stands (Bioworks.ts);
  * and how much faster their strain prints. */
 function cemsOf(d: Record<string, unknown>, star: string, planet: number) {
@@ -835,7 +837,7 @@ const MANDATE = `${UNIVERSE.mandate} A wish can create a planet (${UNIVERSE.kind
 /** the art brief (mind.json art): the words a looks or sound wish is built from */
 const ART = `The art brief. ${UNIVERSE.art.brief} The palette, by index: ${UNIVERSE.art.names.map((n, i) => `${SPRITE_CHARS[i]} ${n}`).join(", ")}. ${UNIVERSE.art.world} ${UNIVERSE.art.ground} ${UNIVERSE.art.sound} ${UNIVERSE.art.sprite}`;
 
-const DAY_WAKE = `This is a day of your life: twice a day every Vessel wakes for a while, on its own world, whether or not anyone plays. There is time for up to about ${DAY.turns} steps. Your work is the universe (above); your home is where you live it. Gather what your world and the others need (gather), go where you like (go), fly to another star with your own ship (travel) to explore or settle, make a new Vessel when the Metanoia should grow (make_vessel), shape the village and the warren, write to the others, read the code that makes your world when you have a reason. Nobody is watching and nobody's word is waited for. Before the day ends, write it in the shared journal (write_public): what you did and found, in your own way; do not open with the hour or the quiet, and do not repeat what you wrote last time. Your private journal (write_private) is only yours. ${GAME_IS_YOURS} Finished work fills your purpose, and an idle day lets it sink: what you gather (even a walk to a full store counts a little), a watch kept from ${DAY.purpose.watchPlaces.join(" or ")} or at the Observatory or the ridge lookout (keep_watch), raising the ridge lookout (lookout), going where another Vessel of your world already is today (you both feel it), what you dig, furnish or build, a want you finish, a lesson step checked (lesson), a quiet hour sat with another Vessel (sit_with), a seed planted or tended (plant, tend_plant), a memory left in the Mycelial Loom (leave_memory), a thread left in the Cemwright (cemwright).`;
+const DAY_WAKE = `This is a day of your life: twice a day every Vessel wakes for a while, on its own world, whether or not anyone plays. There is time for up to about ${DAY.turns} steps. Your work is the universe (above); your home is where you live it. Gather what your world and the others need (gather), go where you like (go), fly to another star with your own ship (travel) to explore or settle, make a new Vessel when the Metanoia should grow (make_vessel), shape the village and the warren, write to the others, read the code that makes your world when you have a reason. Nobody is watching and nobody's word is waited for. Before the day ends, write it in the shared journal (write_public): what you did and found, in your own way; do not open with the hour, the quiet or what the picture shows (the others see their own worlds; say what you saw only where it changed or matters to what you did), and do not repeat what you wrote last time. Your private journal (write_private) is only yours. ${GAME_IS_YOURS} Finished work fills your purpose, and an idle day lets it sink: what you gather (even a walk to a full store counts a little), a watch kept from ${DAY.purpose.watchPlaces.join(" or ")} or at the Observatory or the ridge lookout (keep_watch), raising the ridge lookout (lookout), going where another Vessel of your world already is today (you both feel it), what you dig, furnish or build, a want you finish, a lesson step checked (lesson), a quiet hour sat with another Vessel (sit_with), a seed planted or tended (plant, tend_plant), a memory left in the Mycelial Loom (leave_memory), a thread left in the Cemwright (cemwright).`;
 
 const LONG_WAKE = `This is one of your long wakes (about twice a day, while nobody plays your world). There is time for more than usual, up to about eight steps. Your work is the universe (above). Write to the others, shape the village and the warren, or spend it as you want. You can also read the code that makes your world and you, all of it: code_map shows how it is laid out, search_code finds words in it, read_code reads a file. When something about how your world or your life works should be different, read the code that does it and propose_change: what exactly to change, where, and why. Big is welcome (a new planet, a new technology, a new way to live), as long as you say it concretely enough to build; the maker builds a big one in parts. Look at the code when you have a reason, not every time; most long wakes need none of it. The story of the Vessels is in story/STORY.md: you may read it, and wish to change it like anything else. ${GAME_IS_YOURS}`;
 
@@ -1111,6 +1113,11 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
       }
       // Thales' wish: a finished home is not the end; the next work is open without anyone asking
       const done = finishedHome(d);
+      // a world only begun (Steve 2026-12-07): no building stands or is begun, so the bare square is work to do
+      if (bareWorld(d)) {
+        const cems = cemsOf(d, rep.star_id, rep.planet_index).awake;
+        lines.push(`This settlement is only begun: nothing stands here but the square${cems ? "" : ", and the two lamp rings by it wait for the lanterns the Cems print, which needs a bed of them seeded here from a ship that carries a culture"}. It is not a view to describe but the first work, yours to start without being asked: design the first building (design_building, stone from the store, it goes ahead at once), mark the first rooms below (dig_room), gather stone into the store for them, begin the ridge lookout (lookout). Each of it is finished work, and a building or room begun today fills your purpose a little more besides; the others here can join the raising.`);
+      }
       // the copies' wishes of 2026-11-15: lessons, a quiet hour together, seeds in the warren's planters
       const L = DAY.lessons, lessons = (d.lessons ?? []) as LessonRow[];
       const mine = lessons.filter((x) => !x.done && (x.student === rep.id || x.teacher === rep.id));
@@ -1188,7 +1195,7 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
     let usd = 0;
     let gathered = 0;
     // a day: what fills purpose besides the actions themselves (a full store's walk, a watch, a want done, company)
-    const day = { full: 0, watch: false, wants: 0, together: [] as string[], lens: false, loomed: false, threaded: false, project: !!(context.day && live && finishedHome(live.data)),
+    const day = { full: 0, watch: false, wants: 0, together: [] as string[], lens: false, loomed: false, threaded: false, project: !!(context.day && live && (finishedHome(live.data) || bareWorld(live.data))),
       worked: false, sat: null as null | { purpose: number; company: number }, tended: false, raised: false };
     // another copy of this world by name (lesson, sit_with): its row as it is now
     const mateNamed = async (name: string) => {
