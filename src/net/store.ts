@@ -76,6 +76,9 @@ export interface ReplicantSave {
      * before the beginning existed (no gate, nothing to grow) */
     tutorial?: { step: 'wake' | 'printer' | 'designs' | 'open'; grown: number; printed: string[]; told: string[]; landed?: boolean };
     /** the player's one current goal (src/core/goals.ts): its key, how many were met, those passed over */
+    /** landmarks (landmarks.json): the last real day each paid and how often; a moth of Lanternfen follows you */
+    marks?: Record<string, { day: string; n: number }>;
+    moth?: boolean;
     goal?: { key: string; done: number; skip: string[] };
   };
   stats?: Partial<Record<'speed' | 'light' | 'gather', number>>;

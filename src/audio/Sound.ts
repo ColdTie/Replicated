@@ -486,6 +486,26 @@ class SoundEngine {
     }
   }
 
+  /** A landmark's chime (src/entities/Landmark.ts), 0..4 up D pentatonic. */
+  chime(i: number) {
+    if (!this.ready(`chime${i}`, 60)) return;
+    const f = midi(74 + PENTA[((i % 5) + 5) % 5]);
+    this.tone(f, 1.6, { type: 'sine', vol: 0.07, rev: 0.9 });
+    this.tone(f * 2.76, 0.4, { type: 'sine', vol: 0.014, rev: 0.9 });
+    this.tone(f / 2, 1.2, { type: 'triangle', vol: 0.02, attack: 0.05, rev: 0.8 });
+  }
+  /** The dowsing hum, k 0..1 how near: up an octave of D as it closes in. */
+  hum(k: number) {
+    if (!this.ready('hum', 100)) return;
+    this.tone(midi(50 + [0, 2, 4, 7, 9, 12][Math.min(5, Math.floor(k * 6))]), 0.22, { type: 'triangle', vol: 0.04 + 0.05 * k, attack: 0.03, rev: 0.3 });
+  }
+  /** The ground throws something out. */
+  erupt(k = 1) {
+    if (!this.ready('erupt', 300)) return;
+    this.noise(0.9, { type: 'lowpass', freq: 500, to: 120, vol: 0.22 * k, rev: 0.4 });
+    this.tone(midi(38), 0.7, { type: 'triangle', to: midi(26), vol: 0.16 * k });
+  }
+
   /** A gust of a storm (src/entities/Storm.ts): a long swell of wind, k 0..1 how hard. */
   gust(k: number) {
     if (!this.ready('gust', 500)) return;

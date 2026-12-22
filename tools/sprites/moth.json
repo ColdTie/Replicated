@@ -1,0 +1,67 @@
+{
+ "_doc": "The great lantern moth of Lanternfen, and the one that follows you (src/entities/Landmark.ts).",
+ "size": [
+  16,
+  16
+ ],
+ "tinted": true,
+ "legend": {
+  ".": null,
+  "o": 25,
+  "d": "a0",
+  "m": "a1",
+  "l": "a2",
+  "w": 19,
+  "s": 21,
+  "t": 22,
+  "u": 23,
+  "c": 20
+ },
+ "animations": {
+  "fly": {
+   "frames": [
+    0,
+    1
+   ],
+   "fps": 7
+  }
+ },
+ "frames": [
+  [
+   "................",
+   "..l..........l..",
+   ".lwl........lwl.",
+   ".lwwl..o.o.lwwl.",
+   ".llwwl..o.lwwll.",
+   "..lmwwlcclwwml..",
+   "..lmmwwccwwmml..",
+   "...lmmwccwmml...",
+   "....lmdccdml....",
+   "...ldmdccdmdl...",
+   "...lmd.cc.dml...",
+   "....l..cc..l....",
+   ".......dd.......",
+   "................",
+   "................",
+   "................"
+  ],
+  [
+   "................",
+   "................",
+   "................",
+   ".......o.o......",
+   "........o.......",
+   ".llll..cc..llll.",
+   "lwwwwllcclwwwwl.",
+   "lmwwwwwccwwwwml.",
+   ".lmmmwwccwwmml..",
+   "..lldmdccdmdl...",
+   "....ldmccmdl....",
+   ".....ldccdl.....",
+   ".......dd.......",
+   "................",
+   "................",
+   "................"
+  ]
+ ]
+}

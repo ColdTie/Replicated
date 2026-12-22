@@ -28,6 +28,7 @@ import { demoWarren } from '../world/warren';
 import { planetAt } from '../world/system';
 import { Player, squash } from '../entities/Player';
 import { Storm } from '../entities/Storm';
+import { Companion, Landmark } from '../entities/Landmark';
 import { CrystalNode, NODE, ownLook, Shard, Spark, type NodeKind } from '../entities/Resources';
 import { Skitter } from '../entities/Skitter';
 import { Spitter, Spore } from '../entities/Spitter';
@@ -191,6 +192,9 @@ export class PlanetScene extends Phaser.Scene {
   playerSafe = false;
   /** the storm that crosses this world now and then (threats.json) */
   storm?: Storm;
+  /** the world's landmark (landmarks.json) and the moth that follows you (traits.moth) */
+  landmark?: Landmark;
+  companion?: Companion;
   /** Screenshot mode: enemies hold still. */
   private frozen = false;
 
@@ -554,6 +558,9 @@ export class PlanetScene extends Phaser.Scene {
     this.physics.world.setBounds(0, 0, pw, ph);
     const nodeZones = this.nodes.map((n) => n.zone);
     this.storm = Storm.for(this);
+    this.landmark = Landmark.for(this);
+    this.companion = session.replicant?.traits.moth && !this.shot && !this.visit ? new Companion(this) : undefined;
+    if (this.landmark && !this.shot) this.time.delayedCall(9000, () => this.landmark?.announce());
     const enemyZones = this.enemies.map((e) => e.zone);
     this.physics.add.collider(this.player.zone, [this.walls, this.solids, ...nodeZones, ...this.enemies.filter((e) => e instanceof Spitter || e instanceof Guardian).map((e) => e.zone)] as Phaser.Types.Physics.Arcade.ArcadeColliderType);
     this.physics.add.collider(enemyZones, [this.walls, this.solids, ...nodeZones] as Phaser.Types.Physics.Arcade.ArcadeColliderType);
@@ -988,6 +995,8 @@ export class PlanetScene extends Phaser.Scene {
     this.tutorial.update(time, dt);
     this.bioworks?.update(time, dt);
     this.wild?.update(time);
+    this.landmark?.update(time, dt);
+    this.companion?.update(time, dt);
     this.warren.update(dt);
     this.updateHatch(dt);
     this.minds.tickMinds(dt);
@@ -1452,6 +1461,7 @@ export class PlanetScene extends Phaser.Scene {
       sound.mineral(n.kind);
       hit = true;
     }
+    if (!hit && this.landmark?.strike(hx, hy, radius)) hit = true;
     // nothing alive in reach: the swing works on the village (rock, a building being raised); trees are scenery
     if (!hit && this.hands.swing(hx, hy, radius)) hit = true;
     for (const sp of this.spores) {

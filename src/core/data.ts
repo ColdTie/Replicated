@@ -16,6 +16,7 @@ import needsJson from '../data/needs.json';
 import buildingsJson from '../data/buildings.json';
 import mannyJson from '../data/manny.json';
 import threatsJson from '../data/threats.json';
+import landmarksJson from '../data/landmarks.json';
 
 export interface PlanetDef {
   id: string;
@@ -80,6 +81,10 @@ export const THREATS = threatsJson;
 export interface Threat { kind: 'creatures' | 'night' | 'storm'; enemies?: Record<string, number>; name?: string; color?: number }
 /** The one threat of a hand-made world (threats.json), if it has one. */
 export const threatOf = (id: string) => (threatsJson.worlds as Record<string, Threat>)[id] as Threat | undefined;
+export const LANDMARKS = landmarksJson;
+export interface LandmarkDef { kind: 'chimes' | 'mirror' | 'vent' | 'moth' | 'dowse'; say: string; gives: number; perDay: number; notes?: number; everyMs?: number; ember?: number; n?: number; lanterns?: number; farPx?: number[]; digPx?: number; extra?: Record<string, number> }
+/** The landmark of a hand-made world (landmarks.json), if it has one. */
+export const landmarkOf = (id: string) => (landmarksJson.worlds as Record<string, LandmarkDef>)[id] as LandmarkDef | undefined;
 export const ITEMS = itemsJson;
 export const STRUCTURES = structuresJson;
 export const BACKEND = backendJson;

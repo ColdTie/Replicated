@@ -37,6 +37,9 @@ export class Storm {
     this.veil = s.add.rectangle(0, 0, MAX_W, 280, col).setOrigin(0).setScrollFactor(0).setDepth(6128).setAlpha(0);
   }
 
+  /** The wind lies down for as long as you stay (Glasswind's arch). */
+  still() { this.started = true; this.state = 'calm'; this.until = Infinity; this.lee = false; this.streaks.stop(); }
+
   /** Brings the next one now (playtests, screenshots). */
   now() { this.started = true; this.state = 'calm'; this.until = 0; }
 
