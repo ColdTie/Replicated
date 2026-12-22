@@ -13,6 +13,7 @@ import { buildModel, footprintDepthPx } from '../src/world/voxel.ts';
 const read = (f) => JSON.parse(fs.readFileSync(new URL(`../src/data/${f}`, import.meta.url), 'utf8'));
 const PARTS = read('parts.json'), PLAYER = read('player.json'), SUPPLIES = read('supplies.json'), BUILDINGS = read('buildings.json');
 const PLANETS = read('planets.json'), TRAVEL = read('travel.json'), DRIFT = read('drift.json'), HOMEWORLD = read('homeworld.json'), BIOWORKS = read('bioworks.json');
+const THREATS = read('threats.json'), LANDMARKS = read('landmarks.json');
 const BIOMES = read('biomes.json'), DESIGNS = read('designs.json');
 /** The game's galaxy.ts starTemper, from a spectral class (mind.json almanac). */
 const temperOf = (c) => {
@@ -22,6 +23,13 @@ const temperOf = (c) => {
   return 'steady';
 };
 const MIND = read('mind.json'), WARREN = read('warren.json'), STARS = read('stars.json'), BEACON = read('beacon.json');
+const title = (s) => s.toLowerCase().replace(/(^| )[a-z]/g, (c) => c.toUpperCase()).replace(/^The /, 'the ');
+/** A hand-made world's danger and landmark for the minds: [brief, danger here, landmark, what it does]; the kind as the star map decides it. */
+const wildsOf = (p) => {
+  const t = THREATS.worlds[p.id], l = LANDMARKS.worlds[p.id];
+  const m = THREATS.minds[t?.kind ?? (Object.keys(p.enemies ?? {}).length && !p.shy ? 'creatures' : 'calm')];
+  return [m.brief, m.here.replace('{name}', title(t?.name ?? '')), l ? title(l.say) : '', l ? LANDMARKS.minds[l.kind] : ''];
+};
 const names = (o) => Object.keys(o ?? {}).filter((k) => !k.startsWith('_'));
 const colorIndex = Object.fromEntries(names(PARTS.colors).map((k) => [k, PARTS.colors[k]]));
 const colorName = (i) => names(PARTS.colors).find((k) => PARTS.colors[k] === i) ?? `color ${i}`;
@@ -67,6 +75,8 @@ const out = {
   universe: {
     mandate: MIND.mandate.text, frontier: MIND.mandate.frontier, kinds: MIND.mandate.kinds, roadmap: MIND.mandate.roadmap,
     worlds: (PLANETS.planets ?? PLANETS).map((p) => [p.name, p.star, p.planetIndex, p.subtitle ?? '']),
+    // each hand-made world's danger and landmark, by 'star:planet' (threats.json, landmarks.json minds)
+    wilds: Object.fromEntries((PLANETS.planets ?? PLANETS).filter((p) => p.star).map((p) => [`${p.star}:${p.planetIndex}`, wildsOf(p)])),
     biomes: BIOMES.biomes.map((b) => b.id),
     materials: names(SUPPLIES.materials),
     tree: DESIGNS.designs.map((d) => [d.id, d.name, d.needs ?? [], d.gives ?? '']),

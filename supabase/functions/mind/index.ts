@@ -193,6 +193,14 @@ function tripCost(from: string, to: string, ly: number, charted: boolean, net: N
 /** The material only a hand-made world makes, by 'star:planet' (supplies.json signature). */
 const OWN = KIT.own as Record<string, string>, OWN_NAMES = KIT.ownNames as Record<string, string>;
 /** Where a material comes from, for the words of a price ("windglass, from Glasswind"). */
+// each hand-made world's danger and landmark (threats.json, landmarks.json minds): [brief, danger, landmark, what it does]
+const WILDS = (KIT.universe as unknown as { wilds: unknown }).wilds as unknown as Record<string, [string, string, string, string]>;
+/** What a copy knows of the wilds where it lives (Steve 2026-12-22): its danger to a player, and its landmark. */
+export function wildsWords(star: string, planet: number): string {
+  const w = WILDS[`${star}:${planet}`];
+  if (!w) return "";
+  return `The wilds here: ${w[1]} The town is always safe, and none of it harms a copy like you.${w[2] ? ` Out in the wilds stands ${w[2]}: ${w[3]}. Only a player can do that; you can tell them of it.` : ""}`;
+}
 const madeAt = (m: string) => { const at = Object.entries(OWN).find(([, x]) => x === m)?.[0]; return UNIVERSE.worlds.find(([, s, pi]) => `${s}:${pi}` === at)?.[0]; };
 const GATHERS = KIT.gathers as Record<string, string[]>;
 const EXTRA_GATHER = DAY.gather.extra as string[];
@@ -997,7 +1005,8 @@ async function universeNow(sb: ReturnType<typeof service>, galaxy: string, vesse
   const walked = new Set(rows.map((w) => `${w.star_id}:${w.planet_index}`));
   const named = UNIVERSE.worlds.map(([n, star, pi, sub]) => {
     const k = `${star}:${pi}`, who = dwellers.get(k);
-    return `${n} at ${STARS_KIT[star]?.[0] ?? star}, planet ${pi}${sub ? ` (${sub.toLowerCase()})` : ""}: ${who?.length ? `${who.join(", ")} live${who.length === 1 ? "s" : ""} there` : walked.has(k) ? "visited, nobody lives there" : "nobody has set foot there yet"}`;
+    const w = WILDS[k];
+    return `${n} at ${STARS_KIT[star]?.[0] ?? star}, planet ${pi}${sub ? ` (${sub.toLowerCase()})` : ""}${w ? `, ${w[0]}${w[2] ? `, landmark ${w[2]}` : ""}` : ""}: ${who?.length ? `${who.join(", ")} live${who.length === 1 ? "s" : ""} there` : walked.has(k) ? "visited, nobody lives there" : "nobody has set foot there yet"}`;
   }).join("; ");
   const unwalked = UNIVERSE.worlds.filter(([, star, pi]) => !walked.has(`${star}:${pi}`)).length;
   const unprinted = UNIVERSE.tree.filter(([id]) => !stands.has(id)).map(([, name]) => name);
@@ -1098,6 +1107,8 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
 
     const lines: string[] = [];
     lines.push(`Place: ${context.planet} (${context.biome}). It is ${context.timeOfDay}, ${context.weather}.`);
+    const wilds = wildsWords(rep.star_id, rep.planet_index);
+    if (wilds) lines.push(wilds);
     lines.push(`Here now: ${context.here.length ? context.here.join(", ") : "nobody else"}.`);
     const said = context.talk?.said?.replace(/\s+/g, " ").trim().slice(0, 400);
     if (context.talk) lines.push(`${context.playerName} has walked over and stands right in front of you, listening.${said ? ` They just said to you: "${said}" (it is also among your letters).` : ""} Answer them now with tell_original, speaking straight to them${said ? " and to what they said" : ""}; anything else can wait.`);
