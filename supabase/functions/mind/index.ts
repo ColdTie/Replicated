@@ -29,6 +29,7 @@ const AWAY = KIT.away;
 /** The two journals (migration 0015, mind.json journal). */
 /** A day of life (mind.json day, docs/plan-daily-life.md step 2). */
 const DAY = KIT.day as { enabled: boolean; windows: number[]; windowMinutes: number; turns: number; batch: number; seconds: number; travelLy: number; travelsPerDay: number; birthsPerDay: number; maxVessels: number; gather: { per: number; gatherTurns: number; materials: string[]; extra: string[] }; places: string[];
+  settle: { days: number; built: number };
   cems: { printsPerDay: number; maxBuildings: number; again: string[] };
   purpose: { decay: number; work: number; full: number; want: number; watch: number; watchPlaces: string[]; together: { purpose: number; company: number }; project: number };
   watch: { hours: number; keep: number; show: number };
@@ -239,13 +240,16 @@ const LIGHTBED = KIT.lightbed as { perHour: number };
 const observatoryStands = (d: Record<string, unknown>) => ((d.buildings ?? []) as Bld[]).some((b) => b.design === "observatory" && !b.vetoed && standsDone(b));
 /** This world's ridge lookout (Vigil's wish, mind.json day.lookout), begun or standing. */
 const lookoutOf = (d: Record<string, unknown>) => ((d.buildings ?? []) as Bld[]).find((b) => b.kind === DAY.lookout.kind && !b.vetoed);
+/** A building that makes a settlement: not a Nous Chip, and not only a lamp or the open lookout (a lone lookout read as a
+ * finished home, Steve 2026-12-22). */
+const isHomeWork = (b: Bld) => !b.vetoed && b.design !== DRIFT_KIT.chip && b.design !== "lantern" && b.kind !== DAY.lookout.kind;
 /** Every building of this world stands finished (Thales' standing project): how many, or 0 while one is unfinished or none stands. */
 function finishedHome(d: Record<string, unknown>): number {
   const all = ((d.buildings ?? []) as Bld[]).filter((b) => !b.vetoed && b.design !== DRIFT_KIT.chip);
-  return all.length && all.every((b) => standsDone(b)) ? all.length : 0;
+  return all.some(isHomeWork) && all.every((b) => standsDone(b)) ? all.length : 0;
 }
 /** A world only begun: no building stands or is begun there (a Nous Chip is no building). */
-const bareWorld = (d: Record<string, unknown>) => !((d.buildings ?? []) as Bld[]).some((b) => !b.vetoed && b.design !== DRIFT_KIT.chip);
+const bareWorld = (d: Record<string, unknown>) => !((d.buildings ?? []) as Bld[]).some(isHomeWork);
 /** This world's Cems are awake: a seeded bed, or the homeworld's founded bed once the Printworks stands (Bioworks.ts);
  * and how much faster their strain prints. */
 function cemsOf(d: Record<string, unknown>, star: string, planet: number) {
@@ -294,6 +298,19 @@ export function cemsWords(live: AwayPlanet, rep: Replicant, net: NetW[]): string
   return culture
     ? `The Cems are not awake here yet, but your ship carries a culture of them: seed_bed wakes a bed for ${priceWords(CEMS.seed)} (the store holds ${Math.floor(live.supplies.salt ?? 0)} salt; gather brings more). With it every Vessel here can have lanterns, houses and more printed. It is the most useful first work on this world.`
     : `The Cems are not awake here, and your ship carries none. They come aboard by themselves when you leave a world whose bed is awake${beds.length ? ` (the nearest: ${beds.map(({ w, ly }) => `${STARS_KIT[w.star]?.[0] ?? w.star} ${w.planet}, ${ly.toFixed(0)} light years`).join("; ")})` : ""}; then a bed can be seeded here. Until then build with stone (design_building).`;
+}
+/** Whether the Cems are awake on a world, from what every world holds. */
+const bedAwakeAt = (net: NetW[], star: string, planet: number) => { const w = net.find((x) => x.star === star && x.planet === planet); return !!w && cemsOf({ buildings: w.buildings, cembed: w.cembed }, star, planet).awake; };
+/** Settling (mind.json day.settle): why a copy stays where it landed a while longer, or "" when it may fly on. It landed
+ * at traits.cells.at (written by its last flight). A flight to fetch the Cems for a world without them is always free. */
+export function stayWords(live: AwayPlanet, rep: Replicant, bedAt = false, now = Date.now()): string {
+  const t = rep.traits as { cells?: { at: number; star: string }; culture?: Culture };
+  if (!t.cells || t.cells.star !== rep.star_id) return "";
+  const days = (now - t.cells.at) / 86_400_000, left = DAY.settle.days - days;
+  const stands = ((live.data.buildings ?? []) as Bld[]).filter((b) => isHomeWork(b) && standsDone(b)).length;
+  if (left <= 0 || stands >= DAY.settle.built) return "";
+  if (bedAt && !t.culture && !cemsOf(live.data, rep.star_id, rep.planet_index).awake) return "";
+  return `You landed here ${days < 1 ? "today" : days < 2 ? "yesterday" : `${Math.floor(days)} days ago`}, and this world is not a home yet (${stands} of ${DAY.settle.built} buildings stand). Your ship stays another ${left <= 1 ? "day" : `${Math.ceil(left)} days`}, or until they stand`;
 }
 /** seed_bed: a bed of the Cems from the ship's culture, on the saved world. */
 export function seedBed(live: AwayPlanet, rep: Replicant, actions: Action[]): string {
@@ -1089,7 +1106,7 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
     if (context.supplies) {
       const sup = Object.entries(context.supplies).map(([m, n]) => `${m} ${Math.floor(n)}`).join(", ");
       lines.push(`Supplies here (shared, kept at the base and on shelves): ${sup}.${context.hasWorkbench ? " There is a workbench." : " No workbench yet (shelves, planters, murals and benches need one)."}${context.hasSunlattice ? " A Sunlattice stands here: a panel lights a room like a lamp and takes no Ember." : ""}`);
-      if (context.recipes) lines.push(`What things take: ${Object.entries(context.recipes).map(([k, r]) => `${k} = ${Object.entries(r).filter(([m]) => m !== "bench" && m !== "sunlattice").map(([m, n]) => `${n} ${m}`).join(" + ") || "nothing"}${r.bench ? " (workbench)" : ""}${r.sunlattice ? " (only where a Sunlattice stands)" : ""}`).join("; ")}. Digging yields stone and soil; iron ore gives scrap, and when no ore is free a copy presses stored iron into scrap at the hatch (${KIT.press.iron} iron for ${KIT.press.scrap} scrap, keeping ${KIT.press.keepIron} iron), also while nobody plays (about ${KIT.press.awayPerHour} an hour, when the store has less scrap than the buildings and the furnishings want); scavenging ore only happens while the original plays this world.`);
+      if (context.recipes) lines.push(`What things take: ${Object.entries(context.recipes).map(([k, r]) => `${k} = ${Object.entries(r).filter(([m]) => m !== "bench" && m !== "sunlattice").map(([m, n]) => `${n} ${m}`).join(" + ") || "nothing"}${r.bench ? " (workbench)" : ""}${r.sunlattice ? " (only where a Sunlattice stands)" : ""}`).join("; ")}. Digging yields stone and soil. A stone building takes only stone, and the Cems' designs take none of it: scrap is only for a lamp (1), a workbench (1) and scrap walls, so never wait for scrap to build. Iron ore gives scrap, and when no ore is free a copy presses stored iron into scrap at the hatch (${KIT.press.iron} iron for ${KIT.press.scrap} scrap, keeping ${context.hasWorkbench ? KIT.press.keepIron : KIT.press.keepIronNew} iron), also while nobody plays (about ${KIT.press.awayPerHour} an hour, when the store has less scrap than the buildings and the furnishings want); scavenging ore only happens while the original plays this world.`);
       if (context.shortages?.length) lines.push(`Waiting on: ${context.shortages.join("; ")}.`);
     }
     if (context.buildings) lines.push(context.buildings.length ? `Buildings above ground:\n${context.buildings.join("\n")}\nA copy that wants a building designs it (design_building); it goes ahead at once and the others join the raising. If one waits for materials, ask the others with say_to to dig or scavenge.` : `No building above ground yet. design_building begins one (${context.buildingKit?.minFootprint.join("x")} to ${context.buildingKit?.maxFootprint.join("x")} tiles; ${Object.entries(context.buildingKit?.perTile ?? {}).map(([m, n]) => `${m} ${n} per tile`).join(", ")}). It goes ahead at once.`);
@@ -1123,13 +1140,14 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
       // Thales stays on the homeworld by his work (travel refuses him): he is not offered flights he cannot take
       const grounded = !!(rep.traits as { thales?: boolean }).thales;
       if (grounded) lines.push("You do not fly: your work keeps you on the homeworld, and travel will always refuse you. The others go out to the worlds; ask them what they found, and live your day here.");
+      else if (stayWords(live, rep)) lines.push(`${stayWords(live, rep)}: this is where you live now, so there are no flights to plan.${(rep.traits as { culture?: Culture }).culture || cemsOf(live.data, rep.star_id, rep.planet_index).awake ? "" : " The one flight open to you is to a world whose Cems are awake, to bring them back here."}`);
       else lines.push(`Your ship's cells hold ${Math.floor(cells)} of ${TRAVEL_KIT.power.cells} (they charge from the star you wait under). Stars within reach of travel: ${near.join("; ") || "none"}. Flights left for the Metanoia's copies today: ${Math.max(0, DAY.travelsPerDay - sp.travels)}.`);
       // the worlds the Vessels wished into being that this ship can reach (Steve 2026-11-25: go and live in them)
       const madeNear = UNIVERSE.worlds.filter(([, star, pi]) => star !== from || pi !== rep.planet_index)
         .map(([n, star, pi]) => ({ n, star, pi, ly: star === from ? 0 : starLy(from, star) })).filter((w) => w.ly <= DAY.travelLy)
         .sort((a, b) => a.ly - b.ly).slice(0, 8)
         .map((w) => `${w.n} (${STARS_KIT[w.star]?.[0] ?? w.star}, planet ${w.pi}, ${w.ly.toFixed(1)} ly, ${tripCost(from, w.star, w.ly, sp.routes.has(routeKeyS(from, w.star)), context.network ?? [])} charge)`);
-      if (madeNear.length && !grounded) lines.push(`Hand-made worlds your ship can reach (travel with that star and planet; the universe list above says who lives on each): ${madeNear.join("; ")}.`);
+      if (madeNear.length && !grounded && !stayWords(live, rep)) lines.push(`Hand-made worlds your ship can reach (travel with that star and planet; the universe list above says who lives on each): ${madeNear.join("; ")}.`);
       const d = live?.data ?? {};
       const replicator = ((d.structures ?? []) as { type: string }[]).some((x) => x.type === "replicator");
       const chips = ((d.buildings ?? []) as Bld[]).filter((b) => chipReady(b)).length + Number((rep.traits as { chips?: number }).chips ?? 0);
@@ -1376,7 +1394,7 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
             // the question asks what the copy did with the universe as it is (Steve 2026-11-25: they wished every day
             // and went nowhere); a wish is one possible answer, only for what is truly missing
             const flew = actions.some((a) => a.type === "travel");
-            messages.push({ role: "user", content: `Before you sleep: what did you do today with the universe the Metanoia has already made? ${flew ? "You set out for another star: say in the shared journal why, if you have not." : (rep.traits as { thales?: boolean }).thales ? "Your work keeps you on the homeworld: if you used nothing the others made, decide what you will use or make here next time, and remember it (remember)." : "If you did not go anywhere new or use anything the others made, decide where you will go or what you will use next time, and remember it (remember), or set out now (travel) if you still have the cells."} ${big ? `Your wish for the universe, "${big.detail}", is open, ${standing(big.backers, need)}; a new wish of that kind would replace it and lose its backing.` : "Only if your life out there truly needs something that does not exist, wish for it (propose_change, area planet, technology or mechanic), concretely."} If something you saw today should look or sound different, that is a wish too (area looks or sound, in the art brief's words). Back another Vessel's wish (back_wish) when you want it too. You may also answer that nothing is missing.` });
+            messages.push({ role: "user", content: `Before you sleep: what did you do today with the universe the Metanoia has already made? ${flew ? "You set out for another star: say in the shared journal why, if you have not." : (rep.traits as { thales?: boolean }).thales ? "Your work keeps you on the homeworld: if you used nothing the others made, decide what you will use or make here next time, and remember it (remember)." : "If the world you live on is not a home yet, say what you added to it today and decide the one thing you will add next, and remember it (remember). Only when it stands and needs nothing more from you, choose where to go next."} ${big ? `Your wish for the universe, "${big.detail}", is open, ${standing(big.backers, need)}; a new wish of that kind would replace it and lose its backing.` : "Only if your life out there truly needs something that does not exist, wish for it (propose_change, area planet, technology or mechanic), concretely."} If something you saw today should look or sound different, that is a wish too (area looks or sound, in the art brief's words). Back another Vessel's wish (back_wish) when you want it too. You may also answer that nothing is missing.` });
             continue;
           }
           break;
@@ -1427,6 +1445,7 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
                 const there = everyone.filter((r) => !r.profile_id && r.status === "npc" && r.star_id === to && r.planet_index === planet && r.name !== "Thales").length;
                 if (to === rep.star_id && planet === rep.planet_index) out = "You are already there.";
                 else if (ly > DAY.travelLy) out = `${STARS_KIT[to][0]} is ${ly.toFixed(1)} light years away, beyond a day's reach (${DAY.travelLy}).`;
+                else if (stayWords(live, rep, bedAwakeAt(context.network ?? [], to, planet))) out = `${stayWords(live, rep)}. Build here first.`;
                 else if (sp.travels >= DAY.travelsPerDay) out = "The Metanoia's copies have flown enough for one day.";
                 else if (have < cost) out = `Your cells hold ${Math.floor(have)}; the trip takes ${cost}. Wait for the star to charge them.`;
                 else if (there >= DRIFT_KIT.maxPerPlanet) out = `That world has as many Vessels as it can hold.`;
@@ -2426,13 +2445,13 @@ export function awayPass(p: AwayPlanet, now: number) {
   }
   // 4. the press (Ember Gold's wish, 2026-11-14): with nobody here a copy still presses stored iron into scrap beside
   //    the hatch, as the game does while it is played: up to what the buildings waiting on scrap want (at
-  //    least two, for a lamp and a workbench), never below the iron the designs and husks need
+  //    least two, for a lamp and a workbench), never below the iron the designs and husks need (a world without a workbench yet keeps only keepIronNew)
   const P = KIT.press;
   const waiting = ((p.data.buildings ?? []) as Bld[]).filter((b) => !b.vetoed && !b.built && !b.paid && (b.cost?.scrap ?? 0) > 0);
   const want = Math.min(capOf(p), Math.max(2, ...waiting.map((b) => b.cost.scrap ?? 0)));
   const presses = hours >= 0.25 ? Math.min(P.awayMax, Math.max(1, Math.floor(hours * P.awayPerHour))) : 0;
   let pressed = 0;
-  while (pressed < presses && (p.supplies.scrap ?? 0) < want && (p.supplies.iron ?? 0) - P.iron >= P.keepIron && (p.supplies.scrap ?? 0) + P.scrap <= capOf(p)) {
+  while (pressed < presses && (p.supplies.scrap ?? 0) < want && (p.supplies.iron ?? 0) - P.iron >= (hasWorkbench(p) ? P.keepIron : P.keepIronNew) && (p.supplies.scrap ?? 0) + P.scrap <= capOf(p)) {
     pay(p, { iron: P.iron });
     addSupply(p, "scrap", P.scrap);
     pressed++;
