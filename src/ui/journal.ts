@@ -198,7 +198,9 @@ export interface JournalView {
   /** the player's current goal in words (src/scenes/planet/Goal.ts) */
   goal?: { what: string; next: string } | null;
   /** the player's actions */
-  actions?: { talk(id: string, text: string): void; give(id: string): void; awaken(id: string): void; vote(id: string, against: boolean | null): void; otherGoal(): void };
+  actions?: { talk(id: string, text: string): void; give(id: string): void; invite(id: string): void; takeBack(id: string): void; signOut?: () => void; vote(id: string, against: boolean | null): void; otherGoal(): void };
+  /** the open invite links, by the Vessel held asleep for whoever opens one */
+  links?: Record<string, string>;
   /** Sparks the original holds (beacons; a Spark birth carries a copy's memories) */
   sparks?: number;
   /** what the minds have cost today, against the day's budget (mind.json budget) */
@@ -279,7 +281,9 @@ export function openJournal(v: JournalView) {
     if (day) card.push(`<details><summary>its last day, ${ago(day.created_at)}</summary><div>${esc(day.body)}</div></details>`);
     const notes = v.journal.notes.filter((n) => n.replicant_id === r.id).slice(0, 6);
     if (notes.length) card.push(`<details><summary>notes (${notes.length})</summary><div>${notes.map((n) => `${esc(n.body)}  (${ago(n.created_at)})`).join('\n')}</div></details>`);
-    if (v.actions && t.held && isHere) card.push(`<div class="act"><button type="button" class="b spark" data-awaken="${esc(r.id)}">GIVE TO A NEW PLAYER</button></div>`);
+    const link = v.links?.[r.id];
+    if (v.actions && t.held && link) card.push(`<p>Send this link to one person. They sign in with their own email, and wake in it. It works once.</p><div class="act"><input type="text" readonly value="${esc(link)}" data-link><button type="button" class="b spark" data-copy>COPY</button>${typeof navigator.share === 'function' ? '<button type="button" class="b" data-share>SHARE</button>' : ''}<button type="button" class="b" data-takeback="${esc(r.id)}">TAKE BACK</button></div>`);
+    else if (v.actions && t.held) card.push(`<div class="act"><button type="button" class="b spark" data-invite="${esc(r.id)}">GIVE TO A NEW PLAYER</button></div>`);
     else if (!t.blank && !t.held && !r.profile_id) card.push(talkBox(r.id, r.name, isHere));
     card.push(`</div>`);
     pages.vessels.push(card.join(''));
@@ -445,6 +449,8 @@ export function openJournal(v: JournalView) {
     for (const line of v.shortages ?? []) pages.here.push(`<p class="ask">${esc(line)}</p>`);
   }
 
+  if (v.actions?.signOut) pages.here.push('<div class="act"><button type="button" class="b" data-signout>SIGN OUT</button></div>');
+
   const carriedCount = openW.filter((r) => support(r) >= need).length;
   const badge: Partial<Record<JournalTab, number>> = { letters: fresh, wishes: openW.length };
   const remembered = load(TAB_KEY) as JournalTab | null;
@@ -476,10 +482,19 @@ export function openJournal(v: JournalView) {
     if (t.dataset.for) a.vote(t.dataset.for, t.classList.contains('on') ? null : false);
     else if (t.dataset.against) a.vote(t.dataset.against, t.classList.contains('on') ? null : true);
     else if (t.dataset.give) a.give(t.dataset.give);
-    else if (t.dataset.awaken) {
-      // twice: the first press says what it means
-      if (t.dataset.sure) { a.awaken(t.dataset.awaken); closeJournal(); }
-      else { t.dataset.sure = '1'; t.textContent = 'SURE? A NEW PLAYER WAKES IN IT'; }
+    else if (t.dataset.invite) a.invite(t.dataset.invite);
+    else if (t.dataset.takeback) a.takeBack(t.dataset.takeback);
+    else if (t.dataset.copy !== undefined || t.dataset.share !== undefined) {
+      const link = t.parentElement?.querySelector<HTMLInputElement>('[data-link]');
+      if (!link) return;
+      if (t.dataset.share !== undefined) { navigator.share({ title: 'A Vessel is waiting for you', url: link.value }).catch(() => undefined); return; }
+      link.select();
+      const done = () => { t.textContent = 'COPIED'; };
+      navigator.clipboard?.writeText(link.value).then(done, () => { if (document.execCommand('copy')) done(); });
+    }
+    else if (t.dataset.signout !== undefined) {
+      if (t.dataset.sure) a.signOut?.();
+      else { t.dataset.sure = '1'; t.textContent = 'SURE? SIGN OUT'; }
     }
     else if (t.dataset.send) {
       const input = t.parentElement?.querySelector<HTMLInputElement>('input[data-talk]');

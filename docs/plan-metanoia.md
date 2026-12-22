@@ -46,7 +46,7 @@ Steps run in order; each ships on its own, verified (build, `npm test`, a playte
   worlds would have none to leave behind).
 - Tests: the new `playtest-replicate`; `playtest`, `-become`, `-homeworld` copy with a chip and a short print.
 
-## Step 2: joining by invite link (database change: Steve approves first)
+## Step 2: joining by invite link — built 2026-12-22 (CLAUDE.md session 35b; the migration is 0020)
 
 Replaces the letters-and-numbers step (planned 2026-10-28, dropped 2026-10-29 before anything was applied).
 

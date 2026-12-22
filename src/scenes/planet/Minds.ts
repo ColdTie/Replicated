@@ -6,6 +6,7 @@ import TALK from '../../data/talk.json';
 import { session } from '../../core/session';
 import { Npc } from '../../entities/Npc';
 import { allRooms, describeWarren, restOf } from '../../world/warren';
+import { inviteLink } from '../../net/store';
 import type { AwayItem, LessonRow, MindContext, MindResult, PlantRow, ReplicantSummary } from '../../net/store';
 import { plantStage } from '../../world/garden';
 import type { PlanetScene } from '../PlanetScene';
@@ -14,7 +15,7 @@ import { TALK_GAP_MS, kitLists, quietMinds } from './shared';
 
 /**
  * The copies' minds and the journal: when each wakes, what it knows, what its wake brought, the chorus, and the
- * original's journal actions (talk, give, awaken).
+ * original's journal actions (talk, give, invite).
  * Part of PlanetScene (src/scenes/PlanetScene.ts); `s` is the scene.
  */
 export class Minds {
@@ -440,7 +441,7 @@ export class Minds {
     const all = await st.listReplicants().catch(() => this.everyone);
     this.everyone = all;
     const ids = [...new Set([...all.map((r) => r.id), ...this.s.npcs.map((n) => n.data.id), me.id])];
-    const [j, spent, health, shared] = await Promise.all([st.journal(ids), st.mindSpend().catch(() => null), st.mindHealth().catch(() => null), st.sharedJournal(60).catch(() => [])]);
+    const [j, spent, health, shared, invites] = await Promise.all([st.journal(ids), st.mindSpend().catch(() => null), st.mindHealth().catch(() => null), st.sharedJournal(60).catch(() => []), st.openInvites().catch(() => ({}))]);
     const nameOf = (id: string) => all.find((r) => r.id === id)?.name ?? this.s.npcs.find((n) => n.data.id === id)?.data.name ?? 'someone';
     const feelings: Record<string, string> = {};
     for (const n of this.s.npcs) feelings[n.data.id] = `${n.moodWord}${n.lowNeeds().length ? ': ' + n.lowNeeds().join(', ') : ''}`;
@@ -448,11 +449,13 @@ export class Minds {
     const actions = {
       talk: (id: string, text: string) => void this.talkTo(id, text),
       give: (id: string) => this.giveTo(id),
-      awaken: (id: string) => void this.awakenCopy(id),
+      invite: (id: string) => void this.giveVessel(id).then((ok) => { if (ok) void reopen('vessels'); }),
+      takeBack: (id: string) => void this.takeBack(id).then(() => reopen('vessels')),
+      signOut: st.mode === 'cloud' ? () => void st.signOut().then(() => location.reload()) : undefined,
       otherGoal: () => { this.s.goals.skip(); this.s.goals.update(Infinity); void reopen(); },
       vote: (id: string, against: boolean | null) => { void st.voteWish(id, { id: me.id, name: me.name }, against).catch((e) => console.warn('vote', e)).then(() => reopen('wishes')); },
     };
-    openJournal({ quiet: quietMinds(health), spend: spent === null ? undefined : { usd: spent, cap: MIND.budget.dailyUsd }, sparks: this.s.visit ? 0 : me.traits.sparks ?? 0, place: this.s.placeLabel,
+    openJournal({ links: Object.fromEntries(Object.entries(invites as Record<string, string>).map(([id, code]) => [id, inviteLink(code, st.mode)])), quiet: quietMinds(health), spend: spent === null ? undefined : { usd: spent, cap: MIND.budget.dailyUsd }, sparks: this.s.visit ? 0 : me.traits.sparks ?? 0, place: this.s.placeLabel,
       me: { id: me.id, name: me.name, star: this.s.planet.star, planet: this.s.planet.planetIndex }, all, copies: this.s.npcs.map((n) => n.data), journal: j, shared, feelings, actions, tab, goal: this.s.goals.words(),
       buildings: this.s.buildings.describe(nameOf), archive: this.s.archive, loom: this.s.loom, cemwright: this.s.cemwright, sharedWatches: this.s.sharedWatches(), pulse: this.s.pulse(), almanac: this.s.almanac(), orrery: this.s.orrery(), lessons: lessonLines(this.s.lessons), garden: gardenLines(this.s.plants), warren: this.s.warren.data.rooms.length ? describeWarren(this.s.warren.data, null, nameOf) : [], supplies: this.s.npcs.length ? this.s.warren.describeSupplies() : undefined, shortages: this.s.warren.shortages() });
   }
@@ -479,25 +482,22 @@ export class Minds {
   }
 
   /**
-   * The handoff (story/STORY.md): a Vessel held asleep at its making is given to a new person. It gets a profile in
-   * its name on the home screen; the new player wakes in it and names themselves. It is no longer a copy here.
+   * GIVE (story/STORY.md, Joining): a one-time link for a Vessel held asleep. It sleeps on here until the new person
+   * opens the link and signs in; then it is theirs, and wakes where it was made. Returns whether a link was made.
    */
-  async awakenCopy(id: string) {
-    const me = session.replicant, st = session.store;
-    const npc = this.s.npcs.find((n) => n.data.id === id);
-    if (!me || !st || !npc || !npc.held || npc.data.traits.thales || this.s.visit) { sound.denied(); return; }
-    const fake = this.s.shot || npc.data.id.startsWith('fake') || npc.data.id === 'pending';
-    if (!fake) {
-      try { await st.awaken(npc.data, me); } catch (e) { console.warn('hand over failed', e); sound.denied(); return; }
-    }
-    this.s.npcs = this.s.npcs.filter((n) => n !== npc);
+  async giveVessel(id: string) {
+    const st = session.store;
+    const r = this.s.npcs.find((n) => n.data.id === id)?.data ?? this.everyone.find((x) => x.id === id);
+    if (!st || !r?.traits.held || r.traits.thales || r.profile_id || this.s.shot || id === 'pending') { sound.denied(); return false; }
+    try { await st.makeInvite(id); } catch (e) { console.warn('give failed', e); sound.denied(); return false; }
     sound.spark();
-    this.s.time.delayedCall(500, () => sound.beacon());
-    this.s.cameras.main.flash(300, 255, 255, 255);
-    npc.ascend(() => this.s.announceLocation());
-    const name = npc.data.name;
-    this.mindLog.push({ t: this.mindClock, text: `${me.name} gave the Vessel held asleep (${name}) to a new player` });
-    this.s.game.events.emit('notice', `${name.toUpperCase()} IS HANDED OVER: A NEW PLAYER WAKES IN IT`);
+    this.mindLog.push({ t: this.mindClock, text: `${session.replicant?.name ?? 'the original'} made a link for the Vessel held asleep (${r.name})` });
+    return true;
+  }
+
+  /** TAKE BACK: the link no longer opens anything. */
+  async takeBack(id: string) {
+    try { await session.store?.cancelInvite(id); } catch (e) { console.warn('take back failed', e); sound.denied(); }
   }
 
   /** A gift of Embers from the pool into the copy's own hands: company and purpose lift, and it may spend them. */

@@ -1,5 +1,6 @@
-// Title + "tap your face" profile picker. Signs in once per device (one family login), then lists
-// the family's profiles. ?local plays from this device's storage without signing in.
+// The title and the way in: a player signs in once per device (an emailed link, or a password) and goes straight to its
+// own Vessel. ?join=<code> is an invite link (docs/plan-metanoia.md step 2): it shows the Vessel held asleep for whoever
+// opens it. ?local plays from this device's storage without signing in, with a card per profile.
 import Phaser from 'phaser';
 import { anim, featureTex } from '../core/assets';
 import { PALETTE, PLAYER } from '../core/data';
@@ -7,12 +8,15 @@ import { session } from '../core/session';
 import { copyName } from '../core/drift';
 import HOMEWORLD from '../data/homeworld.json';
 import { makeSky, makeStars } from '../fx/textures';
-import { CloudStore, LocalStore, currentSession, signIn, signUp, type GameStore, type Profile } from '../net/store';
+import { bodyFor } from '../core/body';
+import { CloudStore, LocalStore, currentSession, peekInvite, redeemInvite, sendSignInLink, signIn, signOut, type GameStore, type InvitePeek, type Profile, type ReplicantSave } from '../net/store';
 import { el, openOverlay, overlayBusy } from '../ui/overlay';
 
 const CARD_W = 76, CARD_H = 100;
 /** the first player's name until it names itself at its first wake: the tenth Vessel, made by Thales himself */
 const FIRST_COPY = copyName(HOMEWORLD.thales.name, HOMEWORLD.playerNumber - 1).toUpperCase();
+
+const CLOSED = 'It was used already, or taken back. Ask the player who sent it for a new one.';
 
 export class HomeScene extends Phaser.Scene {
   private cards: Phaser.GameObjects.Container[] = [];
@@ -52,11 +56,22 @@ export class HomeScene extends Phaser.Scene {
         const p = (await store.listProfiles())[0] ?? await store.createProfile({ name: 'STEVE', kid_mode: false, feature_color: 10, sort: 0 });
         return this.play(store, p);
       }
+      const code = params.get('join');
+      if (code) {
+        const peek = await store.peekInvite(code);
+        if (!peek.open) return this.say('THIS LINK IS CLOSED', CLOSED, 'CONTINUE', () => { this.forgetLink(); void this.showProfiles(store); });
+        return this.showJoin(peek, async () => { const p = await store.redeemInvite(code); this.forgetLink(); await this.play(store, p); });
+      }
       return this.showProfiles(store);
     }
     this.status.setText('CONNECTING...');
+    // an emailed link that ran out comes back with the reason in the address
+    const mailError = new URLSearchParams(location.hash.slice(1)).get('error_description') ?? '';
+    const code = params.get('join');
     try {
-      if (!(await currentSession())) return this.showSignIn();
+      const signedIn = !!(await currentSession());
+      if (code) return await this.join(code, signedIn, mailError);
+      if (!signedIn) return this.showSignIn(mailError);
       await this.openCloud();
     } catch (e) {
       console.warn(e);
@@ -68,42 +83,123 @@ export class HomeScene extends Phaser.Scene {
   private async openCloud() {
     this.status.setText('CONNECTING...');
     const store = await CloudStore.open();
-    await this.showProfiles(store);
+    const mine = store && (await store.listProfiles())[0];
+    if (store && mine) return this.play(store, mine);
+    this.status.setText('');
+    this.say('NO VESSEL YET', 'You join by being handed a Vessel. Ask a player to send you a link, then open it on this device.', 'SIGN OUT', async () => { await signOut(); location.reload(); });
   }
 
-  private showSignIn() {
+  /** An invite link: signed in, the Vessel is taken at once; else the landing shows it and asks for an email. */
+  private async join(code: string, signedIn: boolean, mailError: string) {
+    if (signedIn) {
+      try { await redeemInvite(code); } catch (e) {
+        const why = (e as Error).message ?? '';
+        if (!/already has a Vessel|invite closed/.test(why)) throw e;
+        this.status.setText('');
+        const has = /already/.test(why);
+        return this.say(has ? 'YOU HAVE A VESSEL' : 'THIS LINK IS CLOSED', has ? 'One person, one Vessel. This link is still open for someone else.' : CLOSED, 'CONTINUE', () => { this.forgetLink(); void this.openCloud().catch(() => this.status.setText('COULD NOT LOAD - CHECK CONNECTION')); });
+      }
+      this.forgetLink();
+      return this.openCloud();
+    }
+    const peek = await peekInvite(code);
+    this.status.setText('');
+    if (!peek.open) return this.say('THIS LINK IS CLOSED', CLOSED, 'SIGN IN', () => { this.forgetLink(); this.showSignIn(); });
+    this.showJoin(peek, null, code, mailError);
+  }
+
+  /** The address no longer names the invite: a reload plays on. */
+  private forgetLink() {
+    const q = new URLSearchParams(location.search);
+    q.delete('join');
+    const rest = q.toString().replace(/=(?=&|$)/g, '');
+    history.replaceState(null, '', `${location.pathname}${rest ? `?${rest}` : ''}`);
+  }
+
+  private say(title: string, text: string, button: string, then: () => void) {
+    openOverlay((form, close) => {
+      const ok = el('button', { type: 'submit' }, button) as HTMLButtonElement;
+      form.append(el('h2', {}, title), el('p', {}, text), ok);
+      ok.onclick = () => { close(); then(); };
+    });
+  }
+
+  /**
+   * The landing of an invite: the Vessel asleep, dimmed, and who made it. On this device's storage WAKE takes it
+   * (`take`); else an email is asked for and a sign-in link sent, which comes back here signed in.
+   */
+  private showJoin(peek: InvitePeek, take: (() => Promise<void>) | null, code = '', mailError = '') {
+    const { width: w, height: h } = this.scale;
+    const { key } = bodyFor(this, { model: peek.model ?? PLAYER.model, traits: peek.traits ?? {} } as ReplicantSave);
+    const body = this.add.sprite(w / 2 - 150, h / 2 + 44, key).setOrigin(0.5, 1).setScale(4).setTint(0x6a7096);
+    body.play(anim(key, 'idle'));
+    this.tweens.add({ targets: body, alpha: { from: 0.65, to: 1 }, duration: 1900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    openOverlay((form, close) => {
+      form.parentElement!.classList.add('side');
+      form.append(el('h2', {}, 'A VESSEL WAITS'), el('p', {}, `${peek.maker ?? 'A Vessel'} made this body and holds it asleep for you.`));
+      if (take) {
+        const go = el('button', { type: 'submit' }, 'WAKE') as HTMLButtonElement;
+        form.append(go);
+        go.onclick = () => { go.disabled = true; body.destroy(); close(); void take(); };
+        return;
+      }
+      this.emailForm(form, 'Give your email. A sign-in link comes to you there; open it and you wake.', code, mailError);
+    });
+  }
+
+  /** An email field and SEND LINK (no password). */
+  private emailForm(form: HTMLFormElement, words: string, code: string | undefined, first = '') {
+    const email = el('input', { type: 'email', placeholder: 'your email', autocomplete: 'email', required: true }) as HTMLInputElement;
+    const msg = el('div', { className: 'msg' }, first ? `${first}. Ask for a new one here.` : '');
+    const go = el('button', { type: 'submit' }, 'SEND LINK') as HTMLButtonElement;
+    form.append(el('p', {}, words), email, msg, go);
+    go.onclick = async () => {
+      if (!email.reportValidity()) return;
+      go.disabled = true; msg.textContent = '';
+      try {
+        await sendSignInLink(email.value.trim(), code);
+        msg.textContent = 'Sent. Open the link in that email to come in. You can close this page.';
+        window.setTimeout(() => { go.disabled = false; go.textContent = 'SEND AGAIN'; }, 60_000);
+      } catch (e) {
+        go.disabled = false;
+        const why = (e as Error).message ?? String(e);
+        msg.textContent = /signups not allowed/i.test(why) ? 'No Vessel wakes to that email yet. You join by a link from a player.'
+          : /not authorized/i.test(why) ? 'The game cannot send mail to that address yet. Tell the player who sent you the link.'
+          : /rate limit|security purposes/i.test(why) ? 'Too many links were sent just now. Try again in a while.' : why;
+      }
+    };
+    return email;
+  }
+
+  private showSignIn(mailError = '') {
     this.status.setText('');
     openOverlay((form, close) => {
-      const email = el('input', { type: 'email', placeholder: 'family email', autocomplete: 'username', required: true }) as HTMLInputElement;
-      const pass = el('input', { type: 'password', placeholder: 'password', autocomplete: 'current-password', required: true, minLength: 6 }) as HTMLInputElement;
+      form.append(el('h2', {}, 'SIGN IN'));
+      const email = this.emailForm(form, 'A sign-in link comes to your email.', undefined, mailError);
+      const pass = el('input', { type: 'password', placeholder: 'password', autocomplete: 'current-password' }) as HTMLInputElement;
       const msg = el('div', { className: 'msg' });
-      const go = el('button', { type: 'submit' }, 'SIGN IN') as HTMLButtonElement;
-      const create = el('button', { type: 'button', className: 'alt' }, 'CREATE FAMILY LOGIN') as HTMLButtonElement;
+      const go = el('button', { type: 'button', className: 'alt' }, 'SIGN IN WITH A PASSWORD') as HTMLButtonElement;
       const offline = el('button', { type: 'button', className: 'link' }, 'play on this device without signing in');
-      form.append(el('h2', {}, 'FAMILY LOGIN'), el('p', {}, 'Sign in once on this device. Everyone in the family shares this login.'), email, pass, msg, go, create, offline);
-
-      const busy = (b: boolean) => { go.disabled = create.disabled = b; };
-      const fail = (e: unknown) => { busy(false); msg.textContent = (e as Error).message ?? String(e); };
-      go.onclick = async () => {
-        if (!form.reportValidity()) return;
-        busy(true); msg.textContent = '';
-        try { await signIn(email.value.trim(), pass.value); close(); await this.openCloud(); } catch (e) { fail(e); }
+      let shown = false;
+      form.append(go, offline);
+      const enter = async () => {
+        // the first press shows the password field
+        if (!shown) { shown = true; go.before(pass, msg); go.textContent = 'SIGN IN'; (email.value ? pass : email).focus(); return; }
+        if (!email.reportValidity() || !pass.value) return;
+        go.disabled = true; msg.textContent = '';
+        try { await signIn(email.value.trim(), pass.value); close(); } catch (e) { go.disabled = false; msg.textContent = (e as Error).message ?? String(e); return; }
+        await this.openCloud().catch((e) => { console.warn(e); this.status.setText('COULD NOT LOAD - CHECK CONNECTION'); });
       };
-      create.onclick = async () => {
-        if (!form.reportValidity()) return;
-        busy(true); msg.textContent = '';
-        try {
-          const needsConfirm = await signUp(email.value.trim(), pass.value);
-          if (needsConfirm) { busy(false); msg.textContent = 'Check that inbox and tap the confirmation link, then come back and sign in.'; return; }
-          close(); await this.openCloud();
-        } catch (e) { fail(e); }
-      };
+      go.onclick = () => void enter();
+      // Enter in the password field signs in; in the email field it sends the link
+      pass.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void enter(); } });
       offline.onclick = () => { close(); void this.showProfiles(new LocalStore()); };
       email.focus();
     });
   }
 
-  private async showProfiles(store: GameStore) {
+  /** This device's profiles, a card each. */
+  private async showProfiles(store: LocalStore) {
     this.status.setText('');
     this.cards.forEach((c) => c.destroy());
     this.cards = [];
@@ -126,13 +222,7 @@ export class HomeScene extends Phaser.Scene {
       x += CARD_W + gap;
     }
 
-    if (store.mode === 'cloud') {
-      const out = this.add.bitmapText(w - 8, h - 10, 'pixel', 'SIGN OUT').setOrigin(1, 1).setTint(PALETTE[22]).setInteractive({ useHandCursor: true });
-      out.on('pointerdown', async () => { await store.signOut(); location.reload(); });
-      this.cards.push(this.add.container(0, 0, [out]));
-    } else {
-      this.status.setText('PLAYING ON THIS DEVICE ONLY');
-    }
+    this.status.setText('PLAYING ON THIS DEVICE ONLY');
   }
 
   private cardFrame(x: number, y: number, color: number) {

@@ -581,8 +581,7 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
 5. Story open questions (story/STORY.md), among them whether the ship keeps the name "vessel" and the future of the
    beacons, the lattice and the Spark.
 6. GitHub: require the "test" status check on main.
-7. Step 2 of `docs/plan-metanoia.md` (joining by invite link) waits for Steve's yes to its migration, the redirect URL
-   check in Supabase, and an email address each for Linda and Freya.
+7. Joining by invite link (session 35b) needs a mail account in Supabase before its emails reach anyone but Steve.
 8. Day and night on the generated worlds (session 28): only the homeworld, Earth and Gliese 12 b follow the clock;
    every other world keeps one fixed light, day and night. Give them the day cycle too?
 9. The ship's ring opens the star map only on attack; the hatch, the vault, the Printworks' door and a bed's ghost also
@@ -628,6 +627,22 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
   2026-12-01) stopped `tools/build-code-view.mjs` in every deploy. Removed; the script skips links and the `test`
   workflow runs it too. After a merge, check that the Pages deploy itself passed.
 - `playtest-talk` checks that Glint faces the player whichever side a slow frame left it on (it failed in CI).
+
+### Session 35b (2026-12-22): joining by invite link (plan step 2; Steve: "Continue. Build what you said")
+- **GIVE** on a held Vessel in the journal makes a one-time link (`giveVessel`, `GameStore.makeInvite`; COPY, SHARE,
+  TAKE BACK); the Vessel sleeps on until someone takes it. `?join=<code>` shows it and its maker and asks for an email
+  (`HomeScene.showJoin`, `sendSignInLink`); the emailed link comes back with the code and `redeem_invite` makes it that
+  login's. Sign-in is by emailed link, a password below it; a login goes straight to its own Vessel; SIGN OUT is at the
+  foot of the journal's HERE page.
+- **Migration `0020_invites.sql`** must be applied BEFORE this code deploys (the game reads `profiles.user_id`):
+  `invites` (only its functions touch it), one login one Vessel, no new galaxies, a player's profile and Vessel changed
+  only by its login. Linda and Freya's old galaxy: `supabase/manual/2026-12-22_retire_old_galaxy.sql` (backup first).
+  Both tried as three logins in a rolled-back transaction.
+- **Mail:** Supabase's built-in mailer sends only to the project's own team, 2 an hour. Emailed links reach other people
+  only once a mail account is set (Authentication, SMTP), and `https://coldtie.github.io/Replicated/**` is in the
+  Redirect URLs.
+- Two players on one world at once still save over each other's lists (buildings, stores): plan step 5.
+- `tools/playtest-join.mjs` (new; the cloud's answers are played by the test). Next: step 3, the memory.
 
 ### Session 34 (2026-12-07): a bare world is work, not a view (Steve: "Go ahead and make those changes")
 - **What was seen:** the copies spread to Chimewater, Lanternreef, Saltglint, Cinder Sounding and Rootmere, but four of

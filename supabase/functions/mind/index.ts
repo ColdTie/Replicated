@@ -2599,7 +2599,7 @@ async function awayRun(req: Request, mode: "away" | "day", now_ = false) {
   const landed = await landCopies(sb, now);
   const [{ data: npcs, error }, { data: players }, { data: all }, { data: litRows }, { data: netRows }] = await Promise.all([
     sb.from("replicants").select(cols).eq("status", "npc"),
-    sb.from("replicants").select("galaxy_id,name,star_id,planet_index,status,updated_at").in("status", ["active", "in_transit"]).not("profile_id", "is", null),
+    sb.from("replicants").select("galaxy_id,name,star_id,planet_index,status,updated_at").in("status", ["active", "in_transit"]).not("profile_id", "is", null).order("created_at"),
     sb.from("replicants").select("id,name,star_id,galaxy_id,profile_id,created_at,parent_id"),
     sb.from("planet_states").select("galaxy_id,star_id").eq("data->beacon->>lit", "true"),
     sb.from("planet_states").select("galaxy_id,star_id,planet_index,buildings:data->buildings,archive:data->archive,cembed:data->cembed"),

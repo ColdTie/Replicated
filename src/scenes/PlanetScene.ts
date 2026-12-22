@@ -260,7 +260,7 @@ export class PlanetScene extends Phaser.Scene {
   toggleJournal(tab?: JournalTab) { return this.minds.toggleJournal(tab); }
   talkTo(id: string, text: string) { return this.minds.talkTo(id, text); }
   giveTo(id: string) { this.minds.giveTo(id); }
-  awakenCopy(id: string) { return this.minds.awakenCopy(id); }
+  giveVessel(id: string) { return this.minds.giveVessel(id); }
   flushPlanet() { return this.saver.flushPlanet(); }
   homeLot(id: string) { return this.towner.homeLot(id); }
   markTown() { this.towner.markTown(); }

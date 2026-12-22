@@ -117,7 +117,8 @@ try {
   const rest = await ev(async () => {
     const s = window.__scene, th = s.npcs.find((n) => n.data.traits.thales);
     window.__session.replicant.traits.sparks = 1;
-    await s.minds.awakenCopy(th.data.id);
+    await s.giveVessel(th.data.id);
+    if (Object.keys(await window.__session.store.openInvites()).length) throw new Error('a link was made for Thales');
     return { stillNpc: (await window.__session.store.listNpcs(s.planet.star, s.planet.planetIndex)).some((r) => r.traits.thales && r.status === 'npc'), sparks: window.__session.replicant.traits.sparks };
   });
   log('rest', JSON.stringify(rest));
@@ -149,9 +150,9 @@ try {
   await page.waitForTimeout(800);
   await shot(page, 'held-vessel');
 
-  // 9. given to a new player: a new profile in its name; on the home screen its card wakes it, and it names itself
-  await ev((id) => window.__scene.awakenCopy(id), held.id);
-  const given = await ev(async (id) => ({ profiles: (await window.__session.store.listProfiles()).map((p) => p.name), npc: window.__scene.npcs.some((n) => n.data.id === id) }), held.id);
+  // 9. given to a new player by a link (the screens: playtest-join); its card on this device wakes it, and it names itself
+  await ev(async (id) => { const st = window.__session.store; await window.__scene.giveVessel(id); await st.redeemInvite((await st.openInvites())[id]); }, held.id);
+  const given = await ev(async (id) => ({ profiles: (await window.__session.store.listProfiles()).map((p) => p.name), npc: (await window.__session.store.listNpcs(window.__scene.planet.star, window.__scene.planet.planetIndex)).some((r) => r.id === id) }), held.id);
   log('given', JSON.stringify(given));
   if (given.npc || !given.profiles.includes(held.name)) fail('the held Vessel was not handed over');
   await ev(() => window.__scene.saver.flushPlanet());
