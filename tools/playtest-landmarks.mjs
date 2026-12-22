@@ -63,7 +63,8 @@ try {
   // Cinderwake: too little Ember is refused; enough gives a glass from another world
   await go('gliese-2021', 2);
   check(await place(0, 26, 'cinderwake'));
-  await ev(() => { window.__scene.embers = 5; });
+  // the staged pose leaves three loose Ember that fly to the player: gone first, so the count below is only the Ashmaw's
+  await ev(() => { const s = window.__scene; for (const q of s.shards) q.destroy(); s.shards = []; s.embers = 5; });
   await ev(() => { const l = window.__scene.landmark; l.strike(l.at.x, l.at.y, 12); });
   if (await ev(() => window.__scene.embers) !== 5) fail('the Ashmaw took Ember it should refuse');
   await shot('vent');
