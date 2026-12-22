@@ -27,4 +27,6 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
+      # the deploy's own step, so a break in it fails here first
+      - run: node tools/build-code-view.mjs dist
       - run: npm test

@@ -621,6 +621,9 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
   their words), Cinderwake's Ashmaw (20 Ember for 3 of a glass from another world), Lanternfen's Great Moth (follow it
   lantern to lantern; a small one goes with you on every world), Sunsilt's Dowsing Ring (dig where the hum is
   quickest). Do these well before giving other worlds one. The minds do not know the threats or landmarks yet.
+- **The site had not deployed since 2026-11-29:** a dangling link (`headless_shell`, a playtest shim committed on
+  2026-12-01) stopped `tools/build-code-view.mjs` in every deploy. Removed; the script skips links and the `test`
+  workflow runs it too. After a merge, check that the Pages deploy itself passed.
 - `playtest-talk` checks that Glint faces the player whichever side a slow frame left it on (it failed in CI).
 
 ### Session 34 (2026-12-07): a bare world is work, not a view (Steve: "Go ahead and make those changes")

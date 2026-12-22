@@ -51,6 +51,7 @@ const archAbout = (p) => {
 const files = [];
 for (const p of git('ls-files').split('\n')) {
   if (!p || SKIP.some((re) => re.test(p))) continue;
+  if (!fs.lstatSync(p).isFile()) continue; // a link is no source, and one that leads nowhere would stop the deploy
   const text = fs.readFileSync(p, 'utf8');
   if (text.includes('\u0000')) continue;
   const a = (about(p, text) || archAbout(p)).replace(/\s+/g, ' ').trim();
