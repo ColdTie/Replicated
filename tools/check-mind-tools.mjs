@@ -46,6 +46,15 @@ function walk(tool, schema, path, strict) {
   if (schema.type === 'array') walk(tool, schema.items, `${path}[]`, strict);
 }
 
+// every hand-made world has its danger in words, and every landmark its name and what it does (threats.json, landmarks.json minds)
+const data = (f) => JSON.parse(fs.readFileSync(new URL(`../src/data/${f}`, import.meta.url), 'utf8'));
+const wilds = JSON.parse(fs.readFileSync(new URL('../supabase/functions/mind/kit.json', import.meta.url), 'utf8')).universe.wilds ?? {};
+for (const p of data('planets.json').planets) {
+  const w = wilds[`${p.star}:${p.planetIndex}`];
+  if (!w?.[0] || !w[1] || /[{}]|undefined/.test(w.join(' '))) fail('kit wilds', `${p.id} has no danger in words (rebuild the kit)`);
+  else if (data('landmarks.json').worlds[p.id] && (!w[2] || !w[3])) fail('kit wilds', `${p.id}'s landmark has no words`);
+}
+
 const all = [...tools, ...longTools, ...dayTools];
 const names = new Set();
 for (const t of all) {

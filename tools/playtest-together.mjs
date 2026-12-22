@@ -109,7 +109,7 @@ try {
   if (away.log.some((t) => t.includes('Nowhere'))) fail('a failed away deed was told');
   await page.waitForFunction((i) => !!window.__scene.npcs[i].bubble, away.i, { timeout: 45000 }).catch(() => fail('the away song was never sung'));
 
-  // 5. a held Vessel is given to a new player: a profile in its name, its row active, the copy gone from the planet;
+  // 5. a held Vessel is given to a new player: a profile in its name, its row active, no copy of the planet any more;
   // a woken copy cannot be given, and no Spark is spent
   const woke = await ev(async () => {
     const s = window.__scene, st = window.__session.store, me = window.__session.replicant;
@@ -117,18 +117,20 @@ try {
     const saved = await st.createReplicant({ ...n.data, traits: { ...n.data.traits, held: true } }); n.data.id = saved.id;
     me.traits.sparks = 0;
     s.shot = false;
-    await s.awakenCopy(n.data.id);
-    const refused = s.npcs.length;
+    const row0 = st.db.replicants.find((r) => r.id === saved.id);
+    row0.traits.held = false;
+    const refused = await st.wakeHeld(saved.id).then(() => false, () => true);
+    row0.traits.held = true;
     n.data.traits.held = true; n.state = 'held';
-    await s.awakenCopy(n.data.id);
+    await st.wakeHeld(saved.id);
     s.shot = true;
     const profiles = await st.listProfiles();
     const row = st.db.replicants.find((r) => r.id === saved.id);
-    return { refused, npcs: s.npcs.length, sparks: me.traits.sparks, profile: profiles.find((p) => p.id === row.profile_id)?.name, name: n.data.name, status: row.status, traits: { held: row.traits.held, unnamed: row.traits.unnamed, awake: row.traits.awake } };
+    return { refused, npc: (await st.listNpcs(s.planet.star, s.planet.planetIndex)).some((r) => r.id === n.data.id), sparks: me.traits.sparks, profile: profiles.find((p) => p.id === row.profile_id)?.name, name: n.data.name, status: row.status, traits: { held: row.traits.held, unnamed: row.traits.unnamed, awake: row.traits.awake } };
   });
   log('hand over', JSON.stringify(woke));
-  if (woke.refused !== 3) fail('a woken copy could be given away');
-  if (woke.npcs !== 2 || woke.sparks !== 0 || woke.status !== 'active' || woke.profile !== woke.name) fail('the handoff did not happen');
+  if (!woke.refused) fail('a woken copy could be given away');
+  if (woke.npc || woke.sparks !== 0 || woke.status !== 'active' || woke.profile !== woke.name) fail('the handoff did not happen');
   if (woke.traits.held || !woke.traits.unnamed || woke.traits.awake) fail('the given Vessel will not wake and name itself');
   await page.waitForTimeout(2500);
   // the awakened copy plays as itself: its profile loads it

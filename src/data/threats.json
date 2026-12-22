@@ -1,6 +1,13 @@
 {
   "_doc": "One threat per world, and what facing it pays (Steve 2026-12-22). A hand-made world not listed under worlds is calm: the homeworld, Earth, the Cems' world, the Sunwell Orchard, Brightwater, Sillbrook, Rootmere, Stillwater, Chimewater and Hollowsong are havens (Solace and Cinder Sounding keep the creatures of planets.json). The town is always safe. kind creatures: they live out in the wilds and come at you, day or night. kind night: they sleep under the ground by day and come up in the dark (above night.dark of the sky's night). Both use enemies.json's creatures and leave drops.own of the world's own material besides their Ember. kind storm: a storm crosses the wilds (src/entities/Storm.ts): warnMs of rising wind, then blowMs of it; in the open it pushes you and hurts every hurtMs, beside a rock, a wall, a tree or in the town it does not; if you were out in it, it uncovers loot of the world's own material around you. name: its words; color: its streaks (palette index). Creatures are placed last with a rng of their own, so no older thing on a world moves. word: what the star map says.",
   "words": { "creatures": "CREATURES HUNT HERE", "night": "THE NIGHTS ARE RESTLESS", "storm": "STORMS CROSS IT", "calm": "A CALM WORLD" },
+  "minds_doc": "what the copies are told of a world's danger (tools/build-mind-kit.mjs): brief beside its name in the universe, here where they live; {name} is the storm's name",
+  "minds": {
+    "creatures": { "brief": "creatures hunt there", "here": "Creatures live out in the wilds of this world and hunt a player who walks there, day and night; what falls from them holds some of this world's own material." },
+    "night": { "brief": "creatures come up at night", "here": "Creatures sleep under the ground of this world by day and come up in the dark to hunt a player who walks the wilds; what falls from them holds some of this world's own material." },
+    "storm": { "brief": "storms cross it", "here": "A storm, the {name}, crosses the wilds of this world every few minutes: wind rises first, then it pushes and hurts a player in the open, not beside a rock, a wall or a tree; it uncovers some of this world's own material." },
+    "calm": { "brief": "calm", "here": "This world is calm: nothing in its wilds does harm." }
+  },
   "drops": { "own": 2 },
   "night": { "dark": 0.5 },
   "storm": { "firstMs": [45000, 70000], "everyMs": [140000, 220000], "warnMs": 6000, "blowMs": 14000, "hurtMs": 3200, "graceMs": 1500, "push": 26, "lee": 20, "loot": 5, "lootPx": [24, 76] },

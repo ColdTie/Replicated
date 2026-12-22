@@ -198,7 +198,9 @@ export interface JournalView {
   /** the player's current goal in words (src/scenes/planet/Goal.ts) */
   goal?: { what: string; next: string } | null;
   /** the player's actions */
-  actions?: { talk(id: string, text: string): void; give(id: string): void; awaken(id: string): void; vote(id: string, against: boolean | null): void; otherGoal(): void };
+  actions?: { talk(id: string, text: string): void; give(id: string): void; changePlayer(): void; vote(id: string, against: boolean | null): void; otherGoal(): void };
+  /** the family link, where there is one: a device that opens it can play every Vessel */
+  family?: string | null;
   /** Sparks the original holds (beacons; a Spark birth carries a copy's memories) */
   sparks?: number;
   /** what the minds have cost today, against the day's budget (mind.json budget) */
@@ -279,7 +281,7 @@ export function openJournal(v: JournalView) {
     if (day) card.push(`<details><summary>its last day, ${ago(day.created_at)}</summary><div>${esc(day.body)}</div></details>`);
     const notes = v.journal.notes.filter((n) => n.replicant_id === r.id).slice(0, 6);
     if (notes.length) card.push(`<details><summary>notes (${notes.length})</summary><div>${notes.map((n) => `${esc(n.body)}  (${ago(n.created_at)})`).join('\n')}</div></details>`);
-    if (v.actions && t.held && isHere) card.push(`<div class="act"><button type="button" class="b spark" data-awaken="${esc(r.id)}">GIVE TO A NEW PLAYER</button></div>`);
+    if (t.held) card.push('<p>Whoever picks its card on the opening screen wakes in it and names it.</p>');
     else if (!t.blank && !t.held && !r.profile_id) card.push(talkBox(r.id, r.name, isHere));
     card.push(`</div>`);
     pages.vessels.push(card.join(''));
@@ -445,6 +447,9 @@ export function openJournal(v: JournalView) {
     for (const line of v.shortages ?? []) pages.here.push(`<p class="ask">${esc(line)}</p>`);
   }
 
+  if (v.family) pages.here.push(`<h3>THE FAMILY LINK</h3><p>Whoever opens it can play every Vessel, yours too. Send it only to people you trust.</p><div class="act"><input type="text" readonly value="${esc(v.family)}" data-link><button type="button" class="b spark" data-copy>COPY</button>${typeof navigator.share === 'function' ? '<button type="button" class="b" data-share>SHARE</button>' : ''}</div>`);
+  if (v.actions) pages.here.push('<div class="act"><button type="button" class="b" data-change>PLAY AS SOMEONE ELSE</button></div>');
+
   const carriedCount = openW.filter((r) => support(r) >= need).length;
   const badge: Partial<Record<JournalTab, number>> = { letters: fresh, wishes: openW.length };
   const remembered = load(TAB_KEY) as JournalTab | null;
@@ -476,11 +481,15 @@ export function openJournal(v: JournalView) {
     if (t.dataset.for) a.vote(t.dataset.for, t.classList.contains('on') ? null : false);
     else if (t.dataset.against) a.vote(t.dataset.against, t.classList.contains('on') ? null : true);
     else if (t.dataset.give) a.give(t.dataset.give);
-    else if (t.dataset.awaken) {
-      // twice: the first press says what it means
-      if (t.dataset.sure) { a.awaken(t.dataset.awaken); closeJournal(); }
-      else { t.dataset.sure = '1'; t.textContent = 'SURE? A NEW PLAYER WAKES IN IT'; }
+    else if (t.dataset.copy !== undefined || t.dataset.share !== undefined) {
+      const link = t.parentElement?.querySelector<HTMLInputElement>('[data-link]');
+      if (!link) return;
+      if (t.dataset.share !== undefined) { navigator.share({ title: 'Vessel Metanoia', url: link.value }).catch(() => undefined); return; }
+      link.select();
+      const done = () => { t.textContent = 'COPIED'; };
+      navigator.clipboard?.writeText(link.value).then(done, () => { if (document.execCommand('copy')) done(); });
     }
+    else if (t.dataset.change !== undefined) a.changePlayer();
     else if (t.dataset.send) {
       const input = t.parentElement?.querySelector<HTMLInputElement>('input[data-talk]');
       if (input?.value.trim()) { a.talk(t.dataset.send, input.value); input.value = ''; input.placeholder = 'sent; it reads it when your words reach it'; }

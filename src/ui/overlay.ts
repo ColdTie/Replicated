@@ -15,6 +15,7 @@ function ensureStyle() {
     background: ${css(PALETTE[25])}cc; font: 16px/1.4 ui-monospace, Menlo, Consolas, monospace; color: ${css(PALETTE[20])};
     touch-action: auto; }
   .ov form { background: ${css(PALETTE[24])}; border: 2px solid ${css(PALETTE[22])}; padding: 20px; width: min(340px, 86vw);
+    max-height: 94vh; box-sizing: border-box; overflow-y: auto;
     display: flex; flex-direction: column; gap: 12px; box-shadow: 0 0 0 4px ${css(PALETTE[25])}; }
   .ov h2 { margin: 0 0 4px; font-size: 18px; letter-spacing: 3px; color: ${css(PALETTE[2])}; text-align: center; }
   .ov p { margin: 0; font-size: 13px; color: ${css(PALETTE[21])}; }

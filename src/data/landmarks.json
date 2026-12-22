@@ -2,6 +2,14 @@
   "_doc": "Five worlds with a landmark and one thing you can only do there (Steve 2026-12-22: do five worlds well before adding more; src/entities/Landmark.ts). It stands out in the wilds, room (tiles) of open ground around it, within reach tiles of the square, placed last with a rng of its own; landing says which way it lies. say: its name in the landing's words and on the star map. perDay: how often it pays each real day (kept on your Vessel, traits.marks); gives: how much of the world's own material. chimes (Glasswind): strike a chime and the arch plays notes; play them back and the wind lies down for as long as you stay. mirror (Mirrorfen): the pool shows the Vessels far away, one after another, with what they would tell you. vent (Cinderwake): it takes ember Ember and throws out n of a glass some design of the Cems needs, from any world. moth (Lanternfen): follow it from lantern to lantern through the dark; at the last one it goes with you, on every world. dowse (Sunsilt): strike the ring and it hums for something buried; the hum quickens as you near it, and a swing on the spot digs it up.",
   "room": [7, 5],
   "reach": [15, 38],
+  "minds_doc": "what the copies are told of a landmark where they live (tools/build-mind-kit.mjs)",
+  "minds": {
+    "chimes": "strike a chime and the arch plays notes; play them back and the wind lies down",
+    "mirror": "its pool shows the Vessels far away, one after another, with what they would say",
+    "vent": "fed Ember, it throws out a glass from some other world",
+    "moth": "follow it from lantern to lantern through the dark and a small moth goes with you on every world",
+    "dowse": "strike the ring and it hums for something buried; the hum quickens as you come near, and you dig there"
+  },
   "worlds": {
     "glasswind": { "kind": "chimes", "say": "THE SINGING ARCH", "notes": 4, "gives": 6, "perDay": 1 },
     "mirrorfen": { "kind": "mirror", "say": "THE FAR MIRROR", "everyMs": 7000, "perDay": 0, "gives": 0 },

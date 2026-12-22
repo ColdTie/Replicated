@@ -382,6 +382,9 @@ export interface Journal { notes: Note[]; mail: Letter[]; requests: Request[] }
 /** The minds' heartbeat (migration 0014): failuresSinceOk counts the wakes in a row that failed since the last good one. */
 export interface MindHealth { lastOkAt: string | null; failuresSinceOk: number; lastError: string | null; firstFailureAt: string | null }
 
+/** The family link (src/scenes/HomeScene.ts ?family=): a device that opens it can play every Vessel. */
+export const familyUrl = (code: string) => `${location.origin}${location.pathname}?family=${encodeURIComponent(code)}`;
+
 export interface GameStore {
   readonly mode: 'cloud' | 'local';
   /** Wake a copy's mind (null when minds are not available). */
@@ -390,8 +393,8 @@ export interface GameStore {
   journal(ids: string[]): Promise<Journal>;
   /** The shared journal, newest first (the copies' public entries and the maker's answers). */
   sharedJournal(limit: number): Promise<SharedEntry[]>;
+  /** Everyone who plays: any of them can be picked. */
   listProfiles(): Promise<Profile[]>;
-  createProfile(p: Omit<Profile, 'id'>): Promise<Profile>;
   /** The profile's active replicant, created on first play. */
   loadReplicant(profile: Profile): Promise<ReplicantSave>;
   saveReplicant(r: ReplicantSave): Promise<void>;
@@ -440,11 +443,11 @@ export interface GameStore {
   lettersTo(id: string, since: string, limit: number): Promise<Letter[]>;
   /** How the minds are doing (migration 0014), or null where there are no real minds (this device) or it cannot be read. */
   mindHealth(): Promise<MindHealth | null>;
-  /**
-   * The handoff: a held Vessel is given to a new person. A new profile is made in its name and visor color and the
-   * Vessel becomes that profile's (one row update); it wakes and names itself the first time it is played.
-   */
-  awaken(copy: ReplicantSave, giver: ReplicantSave): Promise<Profile>;
+  /** The handoff (migration 0021): a Vessel held asleep is woken by whoever picks its card on the home screen; it gets a
+   * profile of its own. Fails if someone else just did. */
+  wakeHeld(vesselId: string): Promise<Profile>;
+  /** The secret link that lets a device in, or null on this device's storage. */
+  familyLink(): Promise<string | null>;
   /** A player's Vessel names itself (its first wake): the profile and the row take the name. */
   renameSelf(r: ReplicantSave, name: string): Promise<void>;
   /** Atomic: adds emberDelta to the shared pool, merges node states, replaces structures if given. */
@@ -452,8 +455,8 @@ export interface GameStore {
   signOut(): Promise<void>;
 }
 
-/** What a held Vessel's row becomes when it is given to a new person: no longer held, not yet awake or named. */
-const HANDED = (giver: ReplicantSave): Partial<ReplicantSave['traits']> => ({ held: false, awake: false, unnamed: true, handedBy: giver.id });
+/** What a handed-over Vessel wakes with (the cloud's wake_held writes the same). */
+const HANDED = (giver: string): Partial<ReplicantSave['traits']> => ({ held: false, awake: false, unnamed: true, handedBy: giver });
 
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
@@ -757,13 +760,16 @@ export class LocalStore implements GameStore {
     return structuredClone(q);
   }
 
-  async awaken(copy: ReplicantSave, giver: ReplicantSave) {
-    const profile = await this.createProfile({ name: copy.name, kid_mode: false, feature_color: copy.traits.feature ?? 10, sort: this.db.profiles.length });
-    const r = this.db.replicants.find((x) => x.id === copy.id);
-    if (r) { r.status = 'active'; r.profile_id = profile.id; r.traits = { ...r.traits, ...HANDED(giver) }; }
+  async wakeHeld(vesselId: string) {
+    const r = this.db.replicants.find((x) => x.id === vesselId);
+    if (!r || r.profile_id || !r.traits.held) throw new Error('not held asleep');
+    const profile = await this.createProfile({ name: r.name, kid_mode: false, feature_color: r.traits.feature ?? 10, sort: this.db.profiles.length });
+    r.status = 'active'; r.profile_id = profile.id; r.traits = { ...r.traits, ...HANDED(r.parent_id ?? r.id) };
     this.flush();
     return profile;
   }
+
+  async familyLink() { return null; }
 
   async renameSelf(r: ReplicantSave, name: string) {
     const row = this.db.replicants.find((x) => x.id === r.id);
@@ -804,14 +810,22 @@ export async function signIn(email: string, password: string) {
   if (error) throw error;
 }
 
-/** Returns true when the account needs email confirmation before it can sign in. */
-export async function signUp(email: string, password: string) {
+/** The family link's code lets this device in: no account, no password (it is remembered until its data is cleared).
+ * False if the link was replaced. */
+export async function joinFamily(code: string) {
   const sb = await supabase();
-  const { data, error } = await sb.auth.signUp({
-    email, password, options: { emailRedirectTo: location.origin + location.pathname },
-  });
-  if (error) throw error;
-  return !data.session;
+  const had = (await sb.auth.getSession()).data.session;
+  if (!had) { const { error } = await sb.auth.signInAnonymously(); if (error) throw error; }
+  const { error } = await sb.rpc('join_family', { p_code: code });
+  if (!error) return true;
+  if (!had) await sb.auth.signOut();
+  if (/link closed/.test(error.message)) return false;
+  throw error;
+}
+
+export async function signOut() {
+  const sb = await supabase();
+  await sb.auth.signOut();
 }
 
 export class CloudStore implements GameStore {
@@ -819,23 +833,18 @@ export class CloudStore implements GameStore {
 
   private constructor(private sb: SupabaseClient, readonly galaxyId: string) {}
 
-  static async open(): Promise<CloudStore> {
+  /** Null for a device or login that is not in the family. */
+  static async open(): Promise<CloudStore | null> {
     const sb = await supabase();
     const { data, error } = await sb.rpc('ensure_family_galaxy');
     if (error) throw error;
-    return new CloudStore(sb, data as string);
+    return data ? new CloudStore(sb, data as string) : null;
   }
 
   async listProfiles() {
     const { data, error } = await this.sb.from('profiles').select('id,name,kid_mode,feature_color,sort').order('sort').order('created_at');
     if (error) throw error;
     return data as Profile[];
-  }
-
-  async createProfile(p: Omit<Profile, 'id'>) {
-    const { data, error } = await this.sb.from('profiles').insert({ ...p, galaxy_id: this.galaxyId }).select('id,name,kid_mode,feature_color,sort').single();
-    if (error) throw error;
-    return data as Profile;
   }
 
   async loadReplicant(profile: Profile) {
@@ -1021,13 +1030,16 @@ export class CloudStore implements GameStore {
     return (data ?? []) as AwayItem[];
   }
 
-  async awaken(copy: ReplicantSave, giver: ReplicantSave) {
-    const { count } = await this.sb.from('profiles').select('id', { count: 'exact', head: true });
-    const profile = await this.createProfile({ name: copy.name, kid_mode: false, feature_color: copy.traits.feature ?? 10, sort: count ?? 9 });
-    const { error } = await this.sb.from('replicants').update({ status: 'active', profile_id: profile.id, updated_at: new Date().toISOString() }).eq('id', copy.id);
+  async wakeHeld(vesselId: string) {
+    const { data, error } = await this.sb.rpc('wake_held', { p_vessel: vesselId });
     if (error) throw error;
-    await this.patchTraits(copy.id, HANDED(giver));
-    return profile;
+    return data as Profile;
+  }
+
+  async familyLink() {
+    const { data, error } = await this.sb.rpc('family_link');
+    if (error) throw error;
+    return data ? familyUrl(data as string) : null;
   }
 
   async renameSelf(r: ReplicantSave, name: string) {
