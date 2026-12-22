@@ -213,7 +213,7 @@ export interface Building extends Blueprint {
   design?: string; printStart?: number; printMs?: number;
   /** a copy's blueprint the Cems print (where a bed is awake): it rises with the clock from printStart like a design */
   cems?: boolean;
-  /** begun by a day of life (the ridge lookout, mind.json day.lookout) before the game gave it a lot: placed on load */
+  /** begun by a day of life (the ridge lookout, a design printed with print_design) before the game gave it a place: placed on load */
   unplaced?: boolean;
   /** the ridge lookout's sign: the star last watched from it, and by whom */
   watching?: string; watchedBy?: string; /** the temper of the star watched, where a Flare Almanac stands */ watchTemper?: 'restless' | 'dim' | 'steady';
@@ -330,7 +330,7 @@ export interface Body { head: string; visor: string; torso: string; arms: string
 export interface Temperament { pace: 'slow' | 'steady' | 'quick'; sociability: 'solitary' | 'friendly' | 'clingy'; work: 'builder' | 'wanderer' | 'balanced'; bedtime: 'early' | 'late' | 'even'; risk: 'careful' | 'bold' }
 export interface Want { text: string; category: 'build' | 'explore' | 'tend' | 'make art' | 'care for others' | 'learn'; done: boolean; at: number }
 export interface MindAction {
-  type: 'note' | 'mail' | 'request' | 'rename' | 'look' | 'melody' | 'demolish' | 'cut' | 'dig' | 'furnish' | 'become' | 'wants' | 'building' | 'tell' | 'propose' | 'journal' | 'gather' | 'go' | 'travel' | 'vessel' | 'back' | 'press' | 'lesson' | 'sit' | 'plant' | 'tend' | 'lookout' | 'watch' | 'memory';
+  type: 'note' | 'mail' | 'request' | 'rename' | 'look' | 'melody' | 'demolish' | 'cut' | 'dig' | 'furnish' | 'become' | 'wants' | 'building' | 'tell' | 'propose' | 'journal' | 'gather' | 'go' | 'travel' | 'vessel' | 'back' | 'press' | 'lesson' | 'sit' | 'plant' | 'tend' | 'lookout' | 'watch' | 'memory' | 'print' | 'seedbed';
   /** travel (a day of life): the star's id it flew to (`to` holds its name) */
   star?: string;
   /** gather (a day of life, applied to the store server side): material (the field below) and how much; go: where it went and why */
@@ -351,6 +351,8 @@ export interface MindAction {
   traits?: ReplicantSave['traits']; wants?: Want[];
   /** furnish: where in the room (wall, corner, center, beside) and the kit color it chose */
   placement?: string; color?: string;
+  /** print (a day, server side): the design the Cems were asked for (its name in `name`) */
+  design?: string;
   /** building: the blueprint */
   width?: number; height?: number; material?: string; roof?: string; door?: string; primary?: string; secondary?: string;
   /** melody: the voice chosen and the tune (scale degrees) */

@@ -88,6 +88,8 @@ export class Minds {
         else if (a.type === 'rename') log(`${a.was ?? 'a copy'} took the name ${a.name}`);
         else if (a.type === 'note') log(`${name} wrote itself a note`);
         else if (a.type === 'gather') log(`${name} gathered ${a.n ?? 'some'} ${a.material ?? 'supplies'}`);
+        else if (a.type === 'print') log(`${name} asked the Cems for a ${a.name ?? 'design'}, and they printed it`);
+        else if (a.type === 'seedbed') log(`${name} seeded a bed of the Cems here: they are awake now`);
         else if (a.type === 'go') log(`${name} went to ${a.place ?? 'somewhere'}`);
         else if (a.type === 'sit') log(`${name} sat with ${a.with ?? 'a companion'} for ${a.hours === 1 ? 'an hour' : `${a.hours ?? 1} hours`}${a.place ? ` at ${a.place}` : ''}`);
         else if (a.type === 'lesson') log(a.act === 'open' ? `${name} opened the printer lessons for ${a.with}` : a.act === 'work' ? `${name} worked printer lesson ${a.step} for ${a.with}` : `${name} checked ${a.with}'s printer lesson ${a.step}`);

@@ -51,10 +51,19 @@ export class Buildings {
       if (b.material === 'wood') { b.material = 'stone'; done = true; }
       if (!b.paid && b.cost && 'wood' in b.cost) { delete b.cost.wood; done = true; }
     }
-    // a building a day of life began while nobody played (the ridge lookout) takes the town's next free lot now
+    // what a day of life began while nobody played takes its place now: the town's next free lot (the ridge lookout, a
+    // design printed with print_design), a street lamp spot (a lantern), the Cem bed (a Nous Chip)
     for (const b of this.list) {
       if (!b.unplaced || b.vetoed) continue;
-      const i = lotForBuilding(scene.map.town, scene.townState);
+      const kind = b.design ? designModel(b.design)?.def.place : undefined;
+      if (kind === 'post' || kind === 'bed') {
+        const spot = kind === 'post' ? this.freePost() : this.bedSpot();
+        if (!spot) continue;
+        b.x = spot.x; b.y = spot.y; delete b.unplaced;
+        done = true;
+        continue;
+      }
+      const i = b.design ? this.printLot() : lotForBuilding(scene.map.town, scene.townState);
       if (i < 0) continue;
       const at = buildingSpot(scene.map.town.lots[i]);
       b.x = at.x; b.y = at.y; delete b.unplaced;

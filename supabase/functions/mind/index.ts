@@ -29,6 +29,7 @@ const AWAY = KIT.away;
 /** The two journals (migration 0015, mind.json journal). */
 /** A day of life (mind.json day, docs/plan-daily-life.md step 2). */
 const DAY = KIT.day as { enabled: boolean; windows: number[]; windowMinutes: number; turns: number; batch: number; seconds: number; travelLy: number; travelsPerDay: number; birthsPerDay: number; maxVessels: number; gather: { per: number; gatherTurns: number; materials: string[]; extra: string[] }; places: string[];
+  cems: { printsPerDay: number; maxBuildings: number; again: string[] };
   purpose: { decay: number; work: number; full: number; want: number; watch: number; watchPlaces: string[]; together: { purpose: number; company: number }; project: number };
   watch: { hours: number; keep: number; show: number };
   loom: { keep: number; show: number; chars: number };
@@ -109,7 +110,7 @@ const standsDone = (b: { built?: boolean; printStart?: number; printMs?: number 
 /** A finished Sunlattice stands on this world (Ember Gold's wish): warren panels can be furnished (recipes.panel). */
 const sunlatticeStands = (d: Record<string, unknown>) => ((d.buildings ?? []) as Bld[]).some((b) => b.design === "sunlattice" && !b.vetoed && standsDone(b));
 /** The Cems' links between worlds (the maker 2026-11-19 pm; the game's src/core/network.ts): a world as the network sees it. */
-type NetW = { star: string; planet: number; buildings: Bld[]; archive: ArchiveRow[] };
+type NetW = { star: string; planet: number; buildings: Bld[]; archive: ArchiveRow[]; cembed?: Record<string, unknown> };
 const designStands = (bs: Bld[] | undefined, design: string, now = Date.now()) => (bs ?? []).some((b) => b.design === design && !b.vetoed && standsDone(b, now));
 /** Tamsin's Cem Mind: the stars where one stands; a letter between two of them arrives at once (the SCUT link). */
 const scutOf = (net: NetW[]) => [...new Set(net.filter((w) => designStands(w.buildings, "cemmind")).map((w) => w.star))];
@@ -253,6 +254,97 @@ function cemsOf(d: Record<string, unknown>, star: string, planet: number) {
     && ((d.buildings ?? []) as { id?: string; built?: boolean; printStart?: number; printMs?: number }[]).some((b) => b.id === KIT.home.goal && (b.built || (b.printStart !== undefined && Date.now() >= b.printStart + (b.printMs ?? 0))));
   return { awake: !!seeded || home, speed: seeded?.strain ? KIT.home.strainTimes : 1 };
 }
+/** The Cems' designs as a day of life prints them (print_design): priced and timed from the same models the game prints
+ * (kit designs, tools/build-mind-kit.mjs), what a bed costs to seed, how many prints run at once. */
+interface DesignKit { id: string; name: string; needs: string[]; gives: string; about: string; place: string; cost: Record<string, number>; ms: number; w: number; h: number }
+const CEMS = KIT.cems as unknown as { designs: DesignKit[]; seed: Record<string, number>; maxPrints: number; nurseryCut: number };
+const DC = DAY.cems;
+const priceWords = (cost: Record<string, number>) => Object.entries(cost).map(([m, n]) => `${n} ${m}`).join(", ");
+/** The cultures a ship carries (traits.culture): Cems taken aboard on leaving a world whose bed is awake. */
+interface Culture { from: string; at: number; strain?: string }
+/** Why the Cems cannot print this design here now, in words, or "" when they can. */
+function printBlock(p: AwayPlanet, def: DesignKit): string {
+  const blds = (p.data.buildings ?? []) as Bld[];
+  const waits = def.needs.filter((n) => !designStands(blds, n)).map((n) => CEMS.designs.find((x) => x.id === n)?.name ?? n);
+  if (waits.length) return `it opens once a ${waits.join(" and a ")} stand${waits.length > 1 ? "" : "s"} here`;
+  if (!DC.again.includes(def.id) && blds.some((b) => b.design === def.id && !b.vetoed)) return "one is already here";
+  if (def.id === DRIFT_KIT.chip && blds.some((b) => b.design === def.id && !b.vetoed)) return "one already lies on the bed";
+  if (blds.filter((b) => !b.vetoed && b.design !== DRIFT_KIT.chip && b.design !== "lantern").length >= DC.maxBuildings && def.place === "lot") return "the town has no room for another";
+  if (blds.filter((b) => b.design && !b.vetoed && !standsDone(b)).length >= CEMS.maxPrints) return `the Cems are busy with ${CEMS.maxPrints} prints; they finish within minutes`;
+  const short = shortage(p, def.cost);
+  return short.length ? `the store needs ${short.join(", ")}` : "";
+}
+
+/** What a day of life is told of the Cems on its world: what they can print now, or how a bed comes here. */
+export function cemsWords(live: AwayPlanet, rep: Replicant, net: NetW[]): string {
+  const bed = cemsOf(live.data, rep.star_id, rep.planet_index);
+  if (bed.awake) {
+    const open: string[] = [], later: string[] = [], now: string[] = [];
+    for (const def of CEMS.designs) {
+      const block = printBlock(live, def);
+      if (block.startsWith("one ") ) continue;
+      if (block.startsWith("it opens")) { if (later.length < 4) later.push(`${def.name} (${block})`); continue; }
+      open.push(`${def.name}: ${priceWords(def.cost)} (${block || "the store can pay it now"})`);
+      if (!block) now.push(def.name);
+    }
+    return `The Cems are awake here: print_design has them build a design by themselves within minutes, paid from the store, with no scrap and no raising by hand. It is the best way to build on this world.${open.length ? ` Open here: ${open.join("; ")}.` : ""}${later.length ? ` Next: ${later.join("; ")}.` : ""}${now.length ? "" : " Gather what the nearest one needs."}`;
+  }
+  const culture = (rep.traits as { culture?: Culture }).culture;
+  const beds = net.filter((w) => w.star !== rep.star_id && (w.cembed || cemsOf({ buildings: w.buildings }, w.star, w.planet).awake)).map((w) => ({ w, ly: starLy(rep.star_id, w.star) })).sort((a, b) => a.ly - b.ly).slice(0, 3);
+  return culture
+    ? `The Cems are not awake here yet, but your ship carries a culture of them: seed_bed wakes a bed for ${priceWords(CEMS.seed)} (the store holds ${Math.floor(live.supplies.salt ?? 0)} salt; gather brings more). With it every Vessel here can have lanterns, houses and more printed. It is the most useful first work on this world.`
+    : `The Cems are not awake here, and your ship carries none. They come aboard by themselves when you leave a world whose bed is awake${beds.length ? ` (the nearest: ${beds.map(({ w, ly }) => `${STARS_KIT[w.star]?.[0] ?? w.star} ${w.planet}, ${ly.toFixed(0)} light years`).join("; ")})` : ""}; then a bed can be seeded here. Until then build with stone (design_building).`;
+}
+/** seed_bed: a bed of the Cems from the ship's culture, on the saved world. */
+export function seedBed(live: AwayPlanet, rep: Replicant, actions: Action[]): string {
+  let out = "";
+  const culture = (rep.traits as { culture?: Culture }).culture;
+  if (cemsOf(live.data, rep.star_id, rep.planet_index).awake) out = "The Cems are already awake here. Ask them for a design (print_design).";
+  else if (rep.star_id === KIT.home.star && rep.planet_index === KIT.home.planet) out = "This world's bed wakes when the Printworks stands.";
+  else if (!culture) out = "Your ship carries no Cems. They come aboard by themselves when you leave a world whose bed is awake.";
+  else {
+    const short = shortage(live, CEMS.seed);
+    if (short.length) out = `A bed takes ${priceWords(CEMS.seed)}; the store needs ${short.join(", ")} (gather it).`;
+    else {
+      pay(live, CEMS.seed);
+      live.data.cembed = { at: Date.now(), by: rep.id, from: culture.from, ...(culture.strain ? { strain: culture.strain } : {}) };
+      live.cembedChanged = true;
+      actions.push({ type: "seedbed" });
+      out = "You lay out the salt and let the Cems out of the hold. The flat turns green and begins to breathe: their bed is awake here, for good. Ask them for a design (print_design); a Lantern or a House comes first. It is finished work.";
+    }
+  }
+  return out;
+}
+/** print_design: a design printed by the Cems, written into the saved world as the game's own print() would. */
+export function printDesign(live: AwayPlanet, rep: Replicant, design: string, day: { prints: number }, actions: Action[]): string {
+  let out = "";
+  const want = design.trim().toLowerCase().replace(/^(a|an|the) /, "").replace(/^cem (?!mind)/, "");
+  const def = CEMS.designs.find((x) => x.id === want || x.name.toLowerCase().replace(/^cem (?!mind)/, "") === want);
+  if (!cemsOf(live.data, rep.star_id, rep.planet_index).awake) out = "The Cems are not awake on this world, so nothing can be printed here yet. A bed is seeded from a ship that carries them (seed_bed).";
+  else if (!def) out = `No design called ${design}. They are: ${CEMS.designs.map((x) => x.name).join(", ")}.`;
+  else if (day.prints >= DC.printsPerDay) out = `You have asked the Cems for ${DC.printsPerDay} designs today; let them finish.`;
+  else {
+    const block = printBlock(live, def);
+    if (block) out = `The Cems cannot print a ${def.name} now: ${block}.`;
+    else {
+      pay(live, def.cost);
+      day.prints++;
+      const blds = (live.data.buildings ?? []) as Bld[];
+      const nurseries = Math.min(3, blds.filter((b) => b.design === "nursery" && !b.vetoed && standsDone(b)).length);
+      const ms = Math.round(def.ms * Math.pow(1 - CEMS.nurseryCut, nurseries) * cemsOf(live.data, rep.star_id, rep.planet_index).speed);
+      // the game gives it its place in the town (or on the bed, or a lamp spot) on the next load, as for the lookout
+      const b: Bld = { id: `d${Date.now().toString(36)}${blds.length}`, name: def.name, purpose: def.about, w: def.w, h: def.h, x: 0, y: 0, by: rep.id, material: "lignin", roof: "flat", door: "south",
+        primary: "umber", secondary: "moss", approved: true, progress: 0, built: false, helpers: [rep.id], cost: { ...def.cost }, paid: true, at: Date.now(), design: def.id, printStart: Date.now(), printMs: ms, unplaced: true };
+      live.data.buildings = [...blds, b];
+      live.buildingsChanged = true;
+      actions.push({ type: "print", design: def.id, name: def.name });
+      const opens = CEMS.designs.filter((x) => x.needs.includes(def.id)).map((x) => x.name);
+      out = `The store pays ${priceWords(def.cost)}. The ants carry it to the bed and the Cems begin the ${def.name}; it stands in about ${Math.max(1, Math.round(ms / 60_000))} minutes.${opens.length ? ` It leads on to: ${opens.join(", ")}.` : ""} It is finished work.`;
+    }
+  }
+  return out;
+}
+
 /** What a galaxy's copies may still do today (mind.json day caps), shared by every wake of one run. */
 interface Spread { travels: number; births: number; vessels: number; routes: Set<string> }
 const JOURNAL = KIT.journal as { maxChars: number; privateRead: number; publicDays: number; publicFetch: number; publicRead: number; publicChars: number };
@@ -616,6 +708,19 @@ const longTools: Anthropic.Beta.BetaTool[] = [
 /** Only in a day of life: working the world and moving through it. */
 const dayTools: Anthropic.Beta.BetaTool[] = [
   {
+    name: "print_design",
+    description: "Ask the Cems to print one of their designs on your world, where their bed is awake: a lantern, a house, a storehouse, and on up their tree to the Nous Chip and what comes after. The store pays at once, the Cems build it by themselves within minutes, and it stands for good. No scrap and no raising by hand.",
+    input_schema: {
+      type: "object", additionalProperties: false, required: ["design"],
+      properties: { design: { type: "string", description: "The design's name as listed, e.g. House." } },
+    },
+  },
+  {
+    name: "seed_bed",
+    description: "On a world without the Cems, seed a bed of them from the culture your ship carries, with salt from the store. It wakes at once, and from then on every Vessel here can have designs printed.",
+    input_schema: { type: "object", additionalProperties: false, required: [], properties: {} },
+  },
+  {
     name: "gather",
     description: "Spend a while gathering one material from your world into the shared store: crystals for Ember, ore for iron, vents for hydrogen, salt blooms, quartz, copper, or stone off the rock; soil only where a world makes it (Rootmere's meadows). A few each time, a few times a day; a world never gives what it lacks.",
     input_schema: {
@@ -735,7 +840,7 @@ const dayTools: Anthropic.Beta.BetaTool[] = [
 ];
 
 /** What changes the world a copy stands on: refused once it has flown away this wake. */
-const WORLD_TOOLS = ["gather", "go", "keep_watch", "leave_memory", "cemwright", "lookout", "lesson", "sit_with", "plant", "tend_plant", "make_vessel", "cut_tree", "remove_build", "dig_room", "furnish", "design_building", "ask_for"];
+const WORLD_TOOLS = ["print_design", "seed_bed", "gather", "go", "keep_watch", "leave_memory", "cemwright", "lookout", "lesson", "sit_with", "plant", "tend_plant", "make_vessel", "cut_tree", "remove_build", "dig_room", "furnish", "design_building", "ask_for"];
 
 const TOOLS = cachedTools(tools), LONG_TOOLS = cachedTools([...tools, ...longTools]), DAY_TOOLS = cachedTools([...tools, ...longTools, ...dayTools]);
 
@@ -837,7 +942,7 @@ const MANDATE = `${UNIVERSE.mandate} A wish can create a planet (${UNIVERSE.kind
 /** the art brief (mind.json art): the words a looks or sound wish is built from */
 const ART = `The art brief. ${UNIVERSE.art.brief} The palette, by index: ${UNIVERSE.art.names.map((n, i) => `${SPRITE_CHARS[i]} ${n}`).join(", ")}. ${UNIVERSE.art.world} ${UNIVERSE.art.ground} ${UNIVERSE.art.sound} ${UNIVERSE.art.sprite}`;
 
-const DAY_WAKE = `This is a day of your life: twice a day every Vessel wakes for a while, on its own world, whether or not anyone plays. There is time for up to about ${DAY.turns} steps. Your work is the universe (above); your home is where you live it. Gather what your world and the others need (gather), go where you like (go), fly to another star with your own ship (travel) to explore or settle, make a new Vessel when the Metanoia should grow (make_vessel), shape the village and the warren, write to the others, read the code that makes your world when you have a reason. Nobody is watching and nobody's word is waited for. Before the day ends, write it in the shared journal (write_public): what you did and found, in your own way; do not open with the hour, the quiet or what the picture shows (the others see their own worlds; say what you saw only where it changed or matters to what you did), and do not repeat what you wrote last time. Your private journal (write_private) is only yours. ${GAME_IS_YOURS} Finished work fills your purpose, and an idle day lets it sink: what you gather (even a walk to a full store counts a little), a watch kept from ${DAY.purpose.watchPlaces.join(" or ")} or at the Observatory or the ridge lookout (keep_watch), raising the ridge lookout (lookout), going where another Vessel of your world already is today (you both feel it), what you dig, furnish or build, a want you finish, a lesson step checked (lesson), a quiet hour sat with another Vessel (sit_with), a seed planted or tended (plant, tend_plant), a memory left in the Mycelial Loom (leave_memory), a thread left in the Cemwright (cemwright).`;
+const DAY_WAKE = `This is a day of your life: twice a day every Vessel wakes for a while, on its own world, whether or not anyone plays. There is time for up to about ${DAY.turns} steps. Your work is the universe (above); your home is where you live it. Gather what your world and the others need (gather), go where you like (go), fly to another star with your own ship (travel) to explore or settle, make a new Vessel when the Metanoia should grow (make_vessel), shape the village and the warren, write to the others, read the code that makes your world when you have a reason. Nobody is watching and nobody's word is waited for. Before the day ends, write it in the shared journal (write_public): what you did and found, in your own way; do not open with the hour, the quiet or what the picture shows (the others see their own worlds; say what you saw only where it changed or matters to what you did), and do not repeat what you wrote last time. Your private journal (write_private) is only yours. ${GAME_IS_YOURS} Finished work fills your purpose, and an idle day lets it sink: a design printed with the Cems (print_design), a bed of them seeded on a new world (seed_bed), what you gather (even a walk to a full store counts a little), a watch kept from ${DAY.purpose.watchPlaces.join(" or ")} or at the Observatory or the ridge lookout (keep_watch), raising the ridge lookout (lookout), going where another Vessel of your world already is today (you both feel it), what you dig, furnish or build, a want you finish, a lesson step checked (lesson), a quiet hour sat with another Vessel (sit_with), a seed planted or tended (plant, tend_plant), a memory left in the Mycelial Loom (leave_memory), a thread left in the Cemwright (cemwright).`;
 
 const LONG_WAKE = `This is one of your long wakes (about twice a day, while nobody plays your world). There is time for more than usual, up to about eight steps. Your work is the universe (above). Write to the others, shape the village and the warren, or spend it as you want. You can also read the code that makes your world and you, all of it: code_map shows how it is laid out, search_code finds words in it, read_code reads a file. When something about how your world or your life works should be different, read the code that does it and propose_change: what exactly to change, where, and why. Big is welcome (a new planet, a new technology, a new way to live), as long as you say it concretely enough to build; the maker builds a big one in parts. Look at the code when you have a reason, not every time; most long wakes need none of it. The story of the Vessels is in story/STORY.md: you may read it, and wish to change it like anything else. ${GAME_IS_YOURS}`;
 
@@ -1102,6 +1207,8 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
           lines.push(`A Seedarc stands here: a ship that leaves this world carries up to ${(KIT.seedarc as { carry: number }).carry} seed from the store to the store of the world it lands on, for its planters.`);
         }
       }
+      // the Cems (Steve 2026-12-22): what they can print here now, or how their bed comes to this world
+      if (live) lines.push(cemsWords(live, rep, context.network ?? []));
       // Vigil's wish: the ridge lookout on the high ground
       {
         const LK = DAY.lookout, lk = lookoutOf(d);
@@ -1116,7 +1223,7 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
       // a world only begun (Steve 2026-12-07): no building stands or is begun, so the bare square is work to do
       if (bareWorld(d)) {
         const cems = cemsOf(d, rep.star_id, rep.planet_index).awake;
-        lines.push(`This settlement is only begun: nothing stands here but the square${cems ? "" : ", and the two lamp rings by it wait for the lanterns the Cems print, which needs a bed of them seeded here from a ship that carries a culture"}. It is not a view to describe but the first work, yours to start without being asked: design the first building (design_building, stone from the store, it goes ahead at once), mark the first rooms below (dig_room), gather stone into the store for them, begin the ridge lookout (lookout). Each of it is finished work, and a building or room begun today fills your purpose a little more besides; the others here can join the raising.`);
+        lines.push(`This settlement is only begun: nothing stands here but the square${cems ? "" : ", and the two lamp rings by it wait for the lanterns the Cems print"}. It is not a view to describe but the first work, yours to start without being asked: ${cems ? "have the Cems print a House or a Lantern (print_design), or design a building yourself (design_building, stone from the store)" : "design the first building (design_building, stone from the store, it goes ahead at once)"}, mark the first rooms below (dig_room), gather stone into the store for them, begin the ridge lookout (lookout). Each of it is finished work, and a building or room begun today fills your purpose a little more besides; the others here can join the raising.`);
       }
       // the copies' wishes of 2026-11-15: lessons, a quiet hour together, seeds in the warren's planters
       const L = DAY.lessons, lessons = (d.lessons ?? []) as LessonRow[];
@@ -1196,7 +1303,7 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
     let gathered = 0;
     // a day: what fills purpose besides the actions themselves (a full store's walk, a watch, a want done, company)
     const day = { full: 0, watch: false, wants: 0, together: [] as string[], lens: false, loomed: false, threaded: false, project: !!(context.day && live && (finishedHome(live.data) || bareWorld(live.data))),
-      worked: false, sat: null as null | { purpose: number; company: number }, tended: false, raised: false };
+      worked: false, sat: null as null | { purpose: number; company: number }, tended: false, raised: false, prints: 0 };
     // another copy of this world by name (lesson, sit_with): its row as it is now
     const mateNamed = async (name: string) => {
       const { data } = await sb.from("replicants").select("id,name,traits").eq("galaxy_id", rep.galaxy_id).eq("star_id", rep.star_id).eq("planet_index", rep.planet_index).eq("status", "npc").neq("id", rep.id);
@@ -1341,15 +1448,27 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
                     throw new Error(re.message);
                   }
                   (rep.traits as Record<string, unknown>).cells = cells;
+                  // leaving a world whose Cems are awake takes a culture of them aboard, as a player's ship does (Trade.loadCulture)
+                  const bed = cemsOf(live.data, rep.star_id, rep.planet_index), had = (rep.traits as { culture?: Culture }).culture;
+                  if (bed.awake) {
+                    const strain = (live.data.cembed as { strain?: string } | undefined)?.strain ?? had?.strain;
+                    const culture: Culture = { from: `${rep.star_id}:${rep.planet_index}`, at: Date.now(), ...(strain ? { strain } : {}) };
+                    const { error: ue } = await db.rpc("merge_replicant_traits", { p_id: rep.id, p_traits: { culture } });
+                    if (ue) console.error("culture", rep.id, ue.message); else (rep.traits as Record<string, unknown>).culture = culture;
+                  }
                   if (kept > 0) { live.supplies.lightlignin = Math.max(0, (live.supplies.lightlignin ?? 0) - kept); live.dirty = true; }
                   const { error: ke } = await db.rpc("chart_route", { p_galaxy: rep.galaxy_id, p_a: rep.star_id, p_b: to, p_by: rep.id });
                   if (ke) console.error("chart route", ke.message);
                   sp.routes.add(routeKeyS(rep.star_id, to));
                   flown = true;
                   actions.push({ type: "travel", to: STARS_KIT[to][0], star: to, planet, why: String(input.why ?? "").slice(0, 160) });
-                  out = `You lift off for ${STARS_KIT[to][0]} (${ly.toFixed(1)} light years${charted ? ", a charted route" : ""}); you land in about ${Math.max(1, Math.round(ms / 60_000))} minutes. ${kept > 0 ? `The Lightkeep gave the cells ${kept} block${kept > 1 ? "s" : ""} of kept light. ` : ""}${charted ? "" : "The route is charted now, for everyone. "}Write the day before you sleep.`;
+                  out = `You lift off for ${STARS_KIT[to][0]} (${ly.toFixed(1)} light years${charted ? ", a charted route" : ""}); you land in about ${Math.max(1, Math.round(ms / 60_000))} minutes. ${kept > 0 ? `The Lightkeep gave the cells ${kept} block${kept > 1 ? "s" : ""} of kept light. ` : ""}${charted ? "" : "The route is charted now, for everyone. "}${(rep.traits as { culture?: Culture }).culture ? "The Cems travel with you: you can seed a bed of them where you land. " : ""}Write the day before you sleep.`;
                 }
               }
+            } else if (u.name === "seed_bed") {
+              out = live && context.day ? seedBed(live, rep, actions) : "There is no time for that now.";
+            } else if (u.name === "print_design") {
+              out = live && context.day ? printDesign(live, rep, String(input.design ?? ""), day, actions) : "There is no time for that now.";
             } else if (u.name === "make_vessel") {
               const sp = context.spread, d = live?.data;
               const traits = rep.traits as { chips?: number };
@@ -1922,14 +2041,14 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
       // read again: another copy may have lifted them during this day (a walk together, a lesson checked, an hour sat)
       const { data: fresh } = await sb.from("replicants").select("traits").eq("id", rep.id).maybeSingle();
       const n = (((fresh?.traits ?? rep.traits) as { needs?: { company?: number; purpose?: number } }).needs ?? {});
-      const work = actions.filter((a) => (a.type === "gather" && Number(a.n) > 0) || a.type === "dig" || a.type === "furnish" || a.type === "building" || a.type === "vessel" || a.type === "cut" || a.type === "watch" || a.type === "memory" || a.type === "thread"
+      const work = actions.filter((a) => (a.type === "gather" && Number(a.n) > 0) || a.type === "dig" || a.type === "furnish" || a.type === "building" || a.type === "vessel" || a.type === "cut" || a.type === "watch" || a.type === "memory" || a.type === "thread" || a.type === "print" || a.type === "seedbed"
         || (a.type === "lesson" && a.act === "check") || (a.type === "lookout" && a.raised) || a.type === "plant" || a.type === "tend").length;
       // Ember Gold's wish: sleeping in the room of a green plant lifts purpose a little
       const rest = live ? restOf(live.warren, rep.id) : undefined;
       const plants = (live?.data.plants ?? {}) as Record<string, PlantRow>;
       const near = rest && live && live.warren.items.some((i) => i.kind === "planter" && i.room === rest.room && plants[i.id] && plantStage(plants[i.id]) >= DAY.plants.greenStage) ? DAY.plants.near : 0;
       // Thales' wish: on a world whose buildings all stand, the next work begun today adds project once
-      const project = day.project && actions.some((a) => a.type === "building" || a.type === "dig" || a.type === "furnish") ? P.project : 0;
+      const project = day.project && actions.some((a) => a.type === "building" || a.type === "dig" || a.type === "furnish" || a.type === "print" || a.type === "seedbed") ? P.project : 0;
       const purpose = Math.max(0, Math.min(1, Math.max(0, (n.purpose ?? 0.7) - P.decay) + project + work * P.work + day.full * P.full + (day.watch ? P.watch : 0) + day.wants * P.want + day.together.length * P.together.purpose + (day.sat?.purpose ?? 0) + near));
       const company = Math.min(1, (n.company ?? 0.7) + day.together.length * P.together.company + (day.sat?.company ?? 0));
       const needs = { company: Math.round(company * 100) / 100, purpose: Math.round(purpose * 100) / 100 };
@@ -2070,6 +2189,8 @@ export interface AwayPlanet {
   dirty: boolean;
   /** a day changed data.buildings (a chip taken) or data.replication (a Vessel begun or born): saved as they are */
   buildingsChanged?: boolean;
+  /** a bed of the Cems seeded by a day (seed_bed, data.cembed) */
+  cembedChanged?: boolean;
   replicationChanged?: boolean;
   /** a watch kept at the Observatory (keep_watch) added to data.archive */
   archiveChanged?: boolean;
@@ -2330,6 +2451,7 @@ async function savePlanet(sb: SupabaseClient, p: AwayPlanet, now: number) {
   else if (p.cleaned) patch.supplies = p.supplies;
   if (p.queueChanged) patch.awayQueue = [...p.queue, ...p.items];
   if (p.buildingsChanged) patch.buildings = p.data.buildings;
+  if (p.cembedChanged) patch.cembed = p.data.cembed;
   if (p.replicationChanged) patch.replication = p.data.replication ?? null;
   if (p.archiveChanged) patch.archive = p.data.archive;
   if (p.loomChanged) patch.loom = p.data.loom;
@@ -2435,10 +2557,10 @@ async function awayRun(req: Request, mode: "away" | "day", now_ = false) {
     sb.from("replicants").select("galaxy_id,name,star_id,planet_index,status,updated_at").in("status", ["active", "in_transit"]).not("profile_id", "is", null),
     sb.from("replicants").select("id,name,star_id,galaxy_id,profile_id,created_at,parent_id"),
     sb.from("planet_states").select("galaxy_id,star_id").eq("data->beacon->>lit", "true"),
-    sb.from("planet_states").select("galaxy_id,star_id,planet_index,buildings:data->buildings,archive:data->archive"),
+    sb.from("planet_states").select("galaxy_id,star_id,planet_index,buildings:data->buildings,archive:data->archive,cembed:data->cembed"),
   ]);
-  const netOf = (g: string): NetW[] => ((netRows ?? []) as { galaxy_id: string; star_id: string; planet_index: number; buildings: Bld[] | null; archive: ArchiveRow[] | null }[])
-    .filter((r) => r.galaxy_id === g).map((r) => ({ star: r.star_id, planet: r.planet_index, buildings: r.buildings ?? [], archive: r.archive ?? [] }));
+  const netOf = (g: string): NetW[] => ((netRows ?? []) as { galaxy_id: string; star_id: string; planet_index: number; buildings: Bld[] | null; archive: ArchiveRow[] | null; cembed: Record<string, unknown> | null }[])
+    .filter((r) => r.galaxy_id === g).map((r) => ({ star: r.star_id, planet: r.planet_index, buildings: r.buildings ?? [], archive: r.archive ?? [], cembed: r.cembed ?? undefined }));
   const litOf = (g: string) => ((litRows ?? []) as { galaxy_id: string; star_id: string }[]).filter((r) => r.galaxy_id === g).map((r) => r.star_id);
   if (error) return json({ error: error.message }, 500);
   const everyone = (all ?? []) as { id: string; name: string; star_id: string }[];

@@ -8,6 +8,7 @@
 // then redeploy the function.
 // Usage: node tools/build-mind-kit.mjs
 import fs from 'node:fs';
+import { buildModel, footprintDepthPx } from '../src/world/voxel.ts';
 
 const read = (f) => JSON.parse(fs.readFileSync(new URL(`../src/data/${f}`, import.meta.url), 'utf8'));
 const PARTS = read('parts.json'), PLAYER = read('player.json'), SUPPLIES = read('supplies.json'), BUILDINGS = read('buildings.json');
@@ -75,6 +76,16 @@ const out = {
   },
   sight: { maxAgeHours: MIND.sight.maxAgeHours, words: MIND.sight.words },
   governance: { share: MIND.governance.share, min: MIND.governance.min, staleDays: MIND.governance.staleDays },
+  // the Cems' designs for a day of life (print_design), priced, timed and measured from the models the game prints
+  // (src/entities/Buildings.ts print), and what a bed costs to seed
+  cems: {
+    seed: BIOWORKS.seed.cost, maxPrints: BIOWORKS.maxPrints, nurseryCut: DESIGNS.costing.nurseryCut,
+    designs: DESIGNS.designs.map((d) => {
+      const m = buildModel(d, DESIGNS);
+      return { id: d.id, name: d.name, needs: d.needs ?? [], gives: d.gives ?? '', about: d.about ?? '', place: d.place ?? 'lot', cost: m.cost, ms: m.seconds * 1000,
+        w: Math.ceil(m.w / 4), h: Math.max(1, Math.round(footprintDepthPx(m, DESIGNS.view.pitch, DESIGNS.view.ppv) / 8)) };
+    }),
+  },
   // what a world lacks (planets.json lacks), by 'star:planet': a day's gather cannot find it there
   // what a world gives a day's gather beyond the usual (planets.json gathers: Rootmere's soil), by 'star:planet'
   gathers: Object.fromEntries((PLANETS.planets ?? PLANETS).filter((p) => p.gathers?.length && p.star).map((p) => [`${p.star}:${p.planetIndex}`, p.gathers])),
