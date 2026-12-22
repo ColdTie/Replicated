@@ -7,3 +7,6 @@ dist-sim
 dist-test
 tools/.cache
 supabase/.temp
+
+# a scratch link to a browser (it broke every deploy from 2026-12-01 to 2026-12-22)
+/headless_shell
