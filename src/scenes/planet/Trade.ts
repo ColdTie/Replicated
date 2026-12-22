@@ -157,6 +157,17 @@ export class Trade {
       s.supplies[m] = Math.round(((s.supplies[m] ?? 0) - n) * 100) / 100;
       s.time.delayedCall(Object.keys(items).length * 250, () => s.flyMaterial(m, s.warren.hatch, s.vesselPos, 0));
     }
+    // what the goal still needs on that world (src/core/goals.ts), Ember from a full store too; this world's own
+    // material already went aboard with loadHold
+    Object.entries(s.goals.load4(to, toPlanet)).forEach(([m, want]) => {
+      if (items[m] || me.traits.cargo?.material === m && me.traits.cargo.n >= want) return;
+      const n = Math.min(want, Math.floor(m === 'ember' ? s.embers : s.supplies[m] ?? 0));
+      if (n < 1) return;
+      items[m] = n;
+      if (m === 'ember') s.addEmbers(-n);
+      else s.supplies[m] = Math.round(((s.supplies[m] ?? 0) - n) * 100) / 100;
+      s.time.delayedCall(Object.keys(items).length * 250, () => s.flyMaterial(m, s.warren.hatch, s.vesselPos, 0));
+    });
     const seeds = Math.min(MIND.seedarc.carry, Math.floor(s.supplies.seed ?? 0));
     if (s.buildings?.stands('seedarc') && seeds >= 1 && !items.seed && `${to}:${toPlanet}` !== `${s.planet.star}:${s.planet.planetIndex}`) {
       items.seed = seeds;

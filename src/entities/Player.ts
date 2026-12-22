@@ -105,7 +105,7 @@ export class Player {
 
   private bloom() {
     const s = this.scene, x = this.x, y = this.y + this.headY, col = this.featureColor;
-    sound.grow(this.grown);
+    sound.grow(Math.max(1, this.grown));
     squash(s, this.sprite, 0.8, 1.32, 220);
     // a ring of its color running out over the ground, and a second, fainter one after it
     for (let k = 0; k < 2; k++) {

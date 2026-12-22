@@ -48,6 +48,7 @@ import { Departure } from './planet/Departure';
 import { Link } from './planet/Link';
 import { Homeworld } from './planet/Homeworld';
 import { Tutorial } from './planet/Tutorial';
+import { GoalKeeper } from './planet/Goal';
 import { WakeChoice, type WakeOrHold } from '../ui/wakeChoice';
 import { Hands } from './planet/Hands';
 import { Homecoming } from './planet/Homecoming';
@@ -97,7 +98,7 @@ export class PlanetScene extends Phaser.Scene {
   network: NetWorld[] = [];
   /** the network with this world's buildings and archive as they stand now */
   netWorlds(): NetWorld[] {
-    const here = { star: this.planet.star, planet: this.planet.planetIndex, buildings: this.buildings?.list ?? [], archive: this.archive };
+    const here = { star: this.planet.star, planet: this.planet.planetIndex, buildings: this.buildings?.list ?? [], archive: this.archive, supplies: this.supplies, embers: this.embers, cembed: this.bioworks?.awake ? {} : null };
     return [...this.network.filter((w) => w.star !== here.star || w.planet !== here.planet), here];
   }
   /** How long a letter from here takes to a Vessel at that star (light speed, the beacon lattice, the Cem Minds, the Relay Cairns). */
@@ -230,6 +231,7 @@ export class PlanetScene extends Phaser.Scene {
   readonly linker = new Link(this);
   readonly homeworld = new Homeworld(this);
   readonly tutorial = new Tutorial(this);
+  readonly goals = new GoalKeeper(this);
   /** the maker's choice over the Replicator (wake or hold) while it is open */
   choice?: WakeChoice;
 
@@ -283,6 +285,7 @@ export class PlanetScene extends Phaser.Scene {
     this.trade.reset();
     this.homeworld.reset();
     this.tutorial.reset();
+    this.goals.reset();
     this.choice = undefined;
     this.bioworks = undefined;
     this.wild = undefined;
@@ -521,7 +524,7 @@ export class PlanetScene extends Phaser.Scene {
       }
     }
     session.store?.litBeacons().then((l) => { this.litBeacons = l; }).catch(() => undefined);
-    session.store?.networkWorlds().then((w) => { this.network = w; return this.chartWayhollows(); }).catch(() => undefined);
+    session.store?.networkWorlds().then((w) => { this.network = w; void this.goals.load().catch(() => undefined); return this.chartWayhollows(); }).catch(() => undefined);
 
     // Player: a returning replicant appears where it was; a new one at the cradle's spot below the vessel
     const r = session.replicant;
@@ -974,6 +977,7 @@ export class PlanetScene extends Phaser.Scene {
     this.trade.update(dt);
     this.buildings.update(time, dt);
     this.homeworld.update(time);
+    this.goals.update(time);
     this.tutorial.update(time, dt);
     this.bioworks?.update(time, dt);
     this.wild?.update(time);

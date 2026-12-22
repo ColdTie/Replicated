@@ -12,7 +12,7 @@
 import Phaser from 'phaser';
 import { sound } from '../audio/Sound';
 import { BUILDINGS, madeAt, materialName, PALETTE, SUPPLIES } from '../core/data';
-import { blueprintModel, CAT, designModel, designNeeds, designOpen, designPrintMs, paintTexture, worldView } from '../core/designs';
+import { blueprintModel, CAT, designModel, designNeeds, designOpen, designPrintMs, designsKnown, paintTexture, worldView } from '../core/designs';
 import BIO from '../data/bioworks.json';
 import { session } from '../core/session';
 import type { Light } from '../fx/Lighting';
@@ -245,6 +245,11 @@ export class Buildings {
     for (const b of this.list) if (b.design && b.built && !b.vetoed) out.set(b.design, (out.get(b.design) ?? 0) + 1);
     return out;
   }
+  /** A Nous Chip was made once: one is carried, or a Vessel lives that was made with one. */
+  get chipMade() {
+    const me = session.replicant;
+    return (me?.traits.chips ?? 0) > 0 || [...this.scene.npcs.map((n) => n.data), ...this.scene.minds.everyone].some((r) => r.id !== me?.id && !r.traits.thales);
+  }
   /** How many finished designs of this kind stand on this world (Lightbeds: lignin by the clock). */
   builtOf(id: string) { return this.designsBuilt().get(id) ?? 0; }
   /** A finished design of this kind stands on this world (a Sunlattice: warren panels can be furnished). */
@@ -289,7 +294,7 @@ export class Buildings {
     const m = designModel(id);
     if (!m) return 'UNKNOWN DESIGN';
     const def = m.def;
-    const built = new Set(this.designsBuilt().keys());
+    const built = designsKnown(this.designsBuilt().keys(), this.chipMade);
     if (!designOpen(id, built)) return `NEEDS ${designNeeds(id, built).join(' AND ')}`;
     if (!this.scene.bioworks?.awake) return 'THE CEMS ARE ASLEEP';
     if (this.printing.length >= BIO.maxPrints) return 'THE CEMS ARE BUSY';

@@ -41,6 +41,8 @@ export interface StarMapData {
   free?: boolean;
   gateWhy?: string;
   guide?: { star: string; planet: number } | null;
+  /** what the list writes beside that world (THALES in the beginning, GOAL after it) */
+  guideWord?: string;
   onLaunch?: (to: string, planet: number) => void;
   onLink?: (to: string, planet: number) => void;
   onVessel?: () => void;
@@ -359,7 +361,7 @@ export class StarMapScene extends Phaser.Scene {
       sp.real ? 'CONFIRMED BY ASTRONOMERS' : 'UNCHARTED',
     ].filter(Boolean);
     const guide = this.d.guide?.star === star && this.d.guide.planet === planet;
-    const mark = here ? 'HERE' : guide ? 'THALES' : people.length ? `${people.length}` : husk ? 'HUSK' : '';
+    const mark = here ? 'HERE' : guide ? this.d.guideWord ?? 'THALES' : people.length ? `${people.length}` : husk ? 'HUSK' : '';
     const temper = this.d.almanac?.[star];
     return { star, planet, name: madeWorlds(star).some((p) => p.planetIndex === planet) ? worldName(sp) : sp.moon ?? sp.name, sub: here ? `${s.name} - YOU ARE HERE` : `${s.name} - ${ly < 0.01 ? 'SAME SYSTEM' : `${ly.toFixed(1)} LY`}${temper ? ` - ${temper.toUpperCase()}` : ''}`, details, mark };
   }

@@ -8,7 +8,7 @@ import type { ArchiveEntry, Building } from '../net/store';
 import { distanceLy, type Temper } from '../world/galaxy';
 
 /** One world of the galaxy as the network needs it: its star, planet, buildings and archive. */
-export interface NetWorld { star: string; planet: number; buildings?: Partial<Building>[]; archive?: ArchiveEntry[] }
+export interface NetWorld { star: string; planet: number; buildings?: Partial<Building>[]; archive?: ArchiveEntry[]; /** what its store holds, and whether the Cems were seeded there (src/core/goals.ts) */ supplies?: Record<string, number>; embers?: number; cembed?: object | null }
 
 /** A building stands finished: built, or a Cem print whose time is done. */
 export function standsDone(b: Partial<Building>, now = Date.now()) {

@@ -275,7 +275,9 @@ interface Culture { from: string; at: number; strain?: string }
 /** Why the Cems cannot print this design here now, in words, or "" when they can. */
 function printBlock(p: AwayPlanet, def: DesignKit): string {
   const blds = (p.data.buildings ?? []) as Bld[];
-  const waits = def.needs.filter((n) => !designStands(blds, n)).map((n) => CEMS.designs.find((x) => x.id === n)?.name ?? n);
+  // (a finished chip is taken off the bed to become a mind; every copy was made with one, so where the Supercomputer
+  // stands the chip counts as made)
+  const waits = def.needs.filter((n) => !designStands(blds, n) && !(n === DRIFT_KIT.chip && designStands(blds, "supercomputer"))).map((n) => CEMS.designs.find((x) => x.id === n)?.name ?? n);
   if (waits.length) return `it opens once a ${waits.join(" and a ")} stand${waits.length > 1 ? "" : "s"} here`;
   if (!DC.again.includes(def.id) && blds.some((b) => b.design === def.id && !b.vetoed)) return "one is already here";
   if (def.id === DRIFT_KIT.chip && blds.some((b) => b.design === def.id && !b.vetoed)) return "one already lies on the bed";

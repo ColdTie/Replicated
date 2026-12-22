@@ -75,6 +75,8 @@ export interface ReplicantSave {
      * (0..5), the designs it printed toward opening the stars (building ids), Thales' words already said. Missing: a Vessel from
      * before the beginning existed (no gate, nothing to grow) */
     tutorial?: { step: 'wake' | 'printer' | 'designs' | 'open'; grown: number; printed: string[]; told: string[]; landed?: boolean };
+    /** the player's one current goal (src/core/goals.ts): its key, how many were met, those passed over */
+    goal?: { key: string; done: number; skip: string[] };
   };
   stats?: Partial<Record<'speed' | 'light' | 'gather', number>>;
   parent_id?: string | null;
@@ -670,7 +672,7 @@ export class LocalStore implements GameStore {
   async discoveredStars() { return [...this.db.discovered]; }
   async litBeacons() { return Object.values(this.db.planets).filter((p) => p.data.beacon?.lit).map((p) => p.star_id); }
   async networkWorlds() {
-    return Object.values(this.db.planets).map((p) => ({ star: p.star_id, planet: p.planet_index, buildings: structuredClone(p.data.buildings ?? []), archive: structuredClone(p.data.archive ?? []) }));
+    return Object.values(this.db.planets).map((p) => ({ star: p.star_id, planet: p.planet_index, buildings: structuredClone(p.data.buildings ?? []), archive: structuredClone(p.data.archive ?? []), supplies: { ...p.data.supplies }, embers: p.embers, cembed: p.data.cembed ?? null }));
   }
 
   async visitedPlanets() { return Object.values(this.db.planets).reverse().map((p) => ({ star: p.star_id, planet: p.planet_index })); }
@@ -929,10 +931,10 @@ export class CloudStore implements GameStore {
   }
 
   async networkWorlds() {
-    const { data, error } = await this.sb.from('planet_states').select('star_id,planet_index,buildings:data->buildings,archive:data->archive');
+    const { data, error } = await this.sb.from('planet_states').select('star_id,planet_index,buildings:data->buildings,archive:data->archive,supplies:data->supplies,cembed:data->cembed,embers');
     if (error) throw error;
-    return (data as { star_id: string; planet_index: number; buildings: Building[] | null; archive: ArchiveEntry[] | null }[])
-      .map((d) => ({ star: d.star_id, planet: d.planet_index, buildings: d.buildings ?? [], archive: d.archive ?? [] }));
+    return (data as { star_id: string; planet_index: number; buildings: Building[] | null; archive: ArchiveEntry[] | null; supplies: Record<string, number> | null; cembed: object | null; embers: number | null }[])
+      .map((d) => ({ star: d.star_id, planet: d.planet_index, buildings: d.buildings ?? [], archive: d.archive ?? [], supplies: d.supplies ?? {}, cembed: d.cembed, embers: d.embers ?? 0 }));
   }
 
   async visitedPlanets() {
