@@ -4,7 +4,9 @@
 // the chosen row goes to that row's world (picking it first when the LAUNCH button points elsewhere), once.
 // Usage: npm run build && node tools/playtest-planetmenu.mjs   (saves screenshots/planet-menu*.png)
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import { chromium } from 'playwright';
+const STAR_IDS = new Set(JSON.parse(fs.readFileSync('src/data/stars.json', 'utf8')).stars.map((s) => s.id));
 const port = 4198;
 const server = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort'], { stdio: 'ignore', detached: true });
 for (;;) { try { if ((await fetch(`http://localhost:${port}/Replicated/`)).ok) break; } catch { /* not up yet */ } await new Promise((r) => setTimeout(r, 200)); }
@@ -94,6 +96,23 @@ try {
   const found = await ev(() => ({ groups: [...document.querySelectorAll('.pm .pm-group')].map((g) => g.textContent), rows: [...document.querySelectorAll('.pm .pm-row .n')].map((n) => n.textContent) }));
   log('search', JSON.stringify(found));
   if (found.groups[0] !== 'FOUND' || !found.rows.length || !found.rows.every((r) => r.startsWith('TRAPPIST'))) fail('the search did not find TRAPPIST-1');
+  // a hand-made world by its own name, alone; its planet is the one picked; MADE lists them all, nearest first
+  await page.fill('.pm-tools input', 'quillfall');
+  await page.waitForTimeout(300);
+  const quill = await ev(() => window.__game.scene.getScene('starmap').menu.rows.map((r) => `${r.e.name} ${r.e.star}:${r.e.planet}`));
+  log('search a world', JSON.stringify(quill));
+  if (quill.join() !== 'QUILLFALL phi2-ceti:2') fail(`the search did not find Quillfall by its name (${quill})`);
+  await page.fill('.pm-tools input', '');
+  await page.locator('.pm-chips span', { hasText: 'MADE' }).click();
+  await page.waitForTimeout(300);
+  const madeRows = await ev(() => window.__game.scene.getScene('starmap').menu.rows.map((r) => r.e.name));
+  log('made worlds', madeRows.length, JSON.stringify(madeRows.slice(0, 4)));
+  const wanted = JSON.parse(fs.readFileSync('src/data/planets.json', 'utf8')).planets.filter((p) => p.star !== 'lhs-1140' && STAR_IDS.has(p.star)).map((p) => p.name);
+  if (wanted.some((n) => !madeRows.includes(n)) || madeRows[0] !== 'SILLBROOK') fail('MADE does not list every hand-made world, nearest first');
+  await page.screenshot({ path: 'screenshots/planet-menu-made.png' });
+  await page.locator('.pm-chips span', { hasText: 'ALL' }).click();
+  await page.fill('.pm-tools input', 'trappist');
+  await page.waitForTimeout(300);
   await page.locator('.pm-tools input').blur();
   const lit = await ev(() => {
     const m = window.__game.scene.getScene('starmap');

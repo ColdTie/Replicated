@@ -8,7 +8,7 @@ import { PALETTE, SUPPLIES } from '../core/data';
 import { session } from '../core/session';
 import { Globe } from '../fx/Globe';
 import type { Journey, ReplicantSummary } from '../net/store';
-import { BEACONS, STAR_LIST, defaultPlanetIndex, distanceLy, formatDuration, planetFor, starById, travelMs, tripCharge, type Star, type Temper } from '../world/galaxy';
+import { BEACONS, STAR_LIST, defaultPlanetIndex, distanceLy, formatDuration, madeWorlds, planetFor, starById, travelMs, tripCharge, worldName, type Star, type Temper } from '../world/galaxy';
 import { systemFor, type SystemPlanet } from '../world/system';
 import { shipFlying } from '../core/mannies';
 import { PlanetMenu, type PlanetEntry } from '../ui/planetMenu';
@@ -361,7 +361,7 @@ export class StarMapScene extends Phaser.Scene {
     const guide = this.d.guide?.star === star && this.d.guide.planet === planet;
     const mark = here ? 'HERE' : guide ? 'THALES' : people.length ? `${people.length}` : husk ? 'HUSK' : '';
     const temper = this.d.almanac?.[star];
-    return { star, planet, name: sp.moon ?? sp.name, sub: here ? `${s.name} - YOU ARE HERE` : `${s.name} - ${ly.toFixed(1)} LY${temper ? ` - ${temper.toUpperCase()}` : ''}`, details, mark };
+    return { star, planet, name: madeWorlds(star).some((p) => p.planetIndex === planet) ? worldName(sp) : sp.moon ?? sp.name, sub: here ? `${s.name} - YOU ARE HERE` : `${s.name} - ${ly < 0.01 ? 'SAME SYSTEM' : `${ly.toFixed(1)} LY`}${temper ? ` - ${temper.toUpperCase()}` : ''}`, details, mark };
   }
 
   /**
@@ -382,20 +382,35 @@ export class StarMapScene extends Phaser.Scene {
     }
     const closest: PlanetEntry[] = [];
     const PER_STAR = 3, MAX = 14;
-    // a star's rows: at most PER_STAR worlds, those in the habitable zone first, in orbit order
-    const worldsOf = (id: string) => systemFor(id).slice().sort((a, b) => Number(b.hz) - Number(a.hz) || a.index - b.index).slice(0, PER_STAR).sort((a, b) => a.index - b.index);
+    // a star's rows: at most PER_STAR worlds, the hand-made ones first, then those in the habitable zone, in orbit order
+    const made = (id: string, index: number) => Number(madeWorlds(id).some((p) => p.planetIndex === index));
+    const worldsOf = (id: string) => systemFor(id).slice().sort((a, b) => made(id, b.index) - made(id, a.index) || Number(b.hz) - Number(a.hz) || a.index - b.index).slice(0, PER_STAR).sort((a, b) => a.index - b.index);
     const dist = new Map(STAR_LIST.map((s) => [s.id, distanceLy(this.d.from, s.id)]));
     const byDistance = [...STAR_LIST].sort((a, b) => dist.get(a.id)! - dist.get(b.id)!);
-    // a search: any star whose name holds the words, nearest first, its first worlds
+    // a search: hand-made worlds whose own name holds the words, then any star whose name does, each nearest first
     if (this.query) {
       const q = this.query.toUpperCase();
       const found: PlanetEntry[] = [];
+      const named = new Set<string>();
+      for (const s of byDistance) for (const w of madeWorlds(s.id)) {
+        const e = w.name.toUpperCase().includes(q) ? this.entry(s.id, w.planetIndex!) : null;
+        if (e) { found.push(e); named.add(`${e.star}:${e.planet}`); }
+      }
       for (const s of byDistance) {
         if (found.length >= 24) break;
         if (!s.name.includes(q)) continue;
-        for (const p of worldsOf(s.id)) { const e = this.entry(s.id, p.index); if (e) found.push(e); }
+        for (const p of worldsOf(s.id)) { const e = named.has(`${s.id}:${p.index}`) ? null : this.entry(s.id, p.index); if (e) found.push(e); }
       }
       this.menu.setGroups({ recent, closest, found });
+      return;
+    }
+    // every hand-made world, this star's other ones too
+    if (this.filter === 'MADE') {
+      for (const s of byDistance) for (const w of madeWorlds(s.id)) {
+        const e = this.isHere(s.id, w.planetIndex!) ? null : this.entry(s.id, w.planetIndex!);
+        if (e) closest.push(e);
+      }
+      this.menu.setGroups({ recent: [], closest, closestTitle: 'MADE WORLDS' });
       return;
     }
     const vessels = new Set(this.replicants.filter((r) => r.status !== 'in_transit').map((r) => r.star_id));
@@ -558,6 +573,8 @@ export class StarMapScene extends Phaser.Scene {
     if (this.view === 'galaxy') {
       lines.push(s.name + (s.beacon ? (this.d.lit?.includes(s.id) ? '  - BEACON LIT' : '  - BEACON') : s.id === this.d.from ? '  - YOU ARE HERE' : ''));
       if (s.id !== this.d.from) lines.push(`${ly.toFixed(1)} LIGHT YEARS - ${formatDuration(travelMs(ly, charted))}${charted ? ' - CHARTED' : ''}`);
+      const named = madeWorlds(s.id).map((p) => p.name);
+      if (named.length) lines.push(named.join(', '));
       const known = planets.some((p) => p.real);
       lines.push(`${planets.length} ${planets.length === 1 ? 'WORLD' : 'WORLDS'}${known ? ' KNOWN TO ASTRONOMERS' : ''}`);
       const tl = this.temperLine(s.id);
@@ -569,7 +586,8 @@ export class StarMapScene extends Phaser.Scene {
       if (this.d.vessel?.star === s.id) lines.push(shipFlying(this.d.vessel) ? 'YOUR SHIP IS ON ITS WAY HERE' : 'YOUR SHIP WAITS HERE');
     } else if (this.selPlanet) {
       const p = this.selPlanet;
-      lines.push(p.name + (this.isHere(s.id, p.index) ? '  - YOU ARE HERE' : ''));
+      lines.push(worldName(p) + (this.isHere(s.id, p.index) ? '  - YOU ARE HERE' : ''));
+      if (worldName(p) !== p.name) lines.push(p.name);
       lines.push(`${KIND_WORDS[p.kind]}${p.moon ? ` - LAND ON ${p.moon}` : ''}${p.hz ? ' - HABITABLE ZONE' : ''}`);
       lines.push(p.real ? 'CONFIRMED BY ASTRONOMERS' : 'UNCHARTED');
       if (!this.isHere(s.id, p.index)) {
@@ -638,7 +656,7 @@ export class StarMapScene extends Phaser.Scene {
       const key = `sys.${star.id}.${sp.index}`;
       const globe = new Globe(this, key, size, def, { earth: def.id === 'earth', kind: sp.kind, temp: sp.temp });
       const img = this.add.image(0, 0, key).setDepth(1000);
-      const label = this.add.bitmapText(0, 0, 'pixel', sp.name).setOrigin(0.5, 0).setTint(sp.real ? PALETTE[20] : PALETTE[22]).setDepth(1001).setAlpha(0.9);
+      const label = this.add.bitmapText(0, 0, 'pixel', worldName(sp)).setOrigin(0.5, 0).setTint(sp.real ? PALETTE[20] : PALETTE[22]).setDepth(1001).setAlpha(0.9);
       const rx = n === 1 ? maxR * 0.55 : 34 + (i / (n - 1)) * (maxR - 34);
       this.sysItems.push({ sp, img, label, globe, x: 0, y: 0, angle: (i * 2.4 + 0.7) % (Math.PI * 2), rx, ry: rx * 0.33 });
     });
@@ -807,7 +825,7 @@ export class StarMapScene extends Phaser.Scene {
       const found = this.discovered.has(s.id);
       const inRange = this.d.mode !== 'launch' || this.canAfford(s);
       // faint far stars fade out until you zoom in, so a big catalog does not crowd the view
-      const keep = found || s.planets || s.beacon || settled.has(s.id) || s.id === this.d.from || this.selected?.id === s.id || KNOWN_STARS.includes(s.id);
+      const keep = found || s.planets || madeWorlds(s.id).length > 0 || s.beacon || settled.has(s.id) || s.id === this.d.from || this.selected?.id === s.id || KNOWN_STARS.includes(s.id);
       const far = Math.hypot(s.x - this.center.x, s.y - this.center.y, s.z - this.center.z);
       const fade = keep ? 1 : Phaser.Math.Clamp((this.zoom * FADE.zoomLy - far) / FADE.softLy + 1, 0, 1) * (s.cls[0] === 'M' ? Phaser.Math.Clamp(this.zoom / FADE.dwarfZoom, 0.25, 1) : 1);
       if (fade < 0.05) continue;
@@ -853,7 +871,7 @@ export class StarMapScene extends Phaser.Scene {
       const s = p.star;
       if (s.id === this.d.from || this.selected?.id === s.id) return 0;
       if (KNOWN_STARS.includes(s.id) || s.beacon || settled.has(s.id)) return 1;
-      if (this.discovered.has(s.id)) return 2;
+      if (this.discovered.has(s.id) || madeWorlds(s.id).length) return 2;
       return 3 + (s.planets ? 0 : 1) + Math.min(1, s.ly / 60);
     };
     const { width: w } = this.scale;
@@ -867,7 +885,7 @@ export class StarMapScene extends Phaser.Scene {
       let label = this.labels.get(s.id);
       if (!show) { label?.setVisible(false); continue; }
       if (!label) {
-        label = this.add.bitmapText(0, 0, 'pixel', s.id === 'sol' ? 'SOL - EARTH' : s.id === HOME.star ? `${s.name} - HOMEWORLD` : s.name).setOrigin(0.5, 0)
+        label = this.add.bitmapText(0, 0, 'pixel', s.id === 'sol' ? 'SOL - EARTH' : s.id === HOME.star ? `${s.name} - HOMEWORLD` : madeWorlds(s.id).map((m) => m.name).join(' / ') || s.name).setOrigin(0.5, 0)
           .setDropShadow(1, 1, PALETTE[25], 1);
         this.labels.set(s.id, label);
       }
