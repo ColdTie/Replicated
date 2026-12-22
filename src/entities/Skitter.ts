@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { sound } from '../audio/Sound';
 import { anim, tex } from '../core/assets';
-import { PALETTE, type SkitterDef } from '../core/data';
+import { PALETTE, THREATS, type SkitterDef } from '../core/data';
 import type { Light } from '../fx/Lighting';
 import type { PlanetScene } from '../scenes/PlanetScene';
 import type { Enemy } from './Enemy';
@@ -39,17 +39,35 @@ export class Skitter implements Enemy {
 
   get x() { return this.body.center.x; }
   get y() { return this.body.center.y; }
-  get alive() { return this.state !== 'dead'; }
+  get alive() { return this.state !== 'dead' && this.up; }
+
+  /** Up on the ground (a creature of the night sleeps under it by day: threats.json). */
+  private up = true;
+  private surface(up: boolean) {
+    this.up = up;
+    this.state = 'wander';
+    this.body.enable = up;
+    this.sprite.setVisible(up).setAlpha(1).setScale(1);
+    this.shadow.setVisible(up);
+    this.eye.active = up;
+    this.scene.fx.dust(this.x, this.y, 6);
+  }
 
   update(time: number, _dt: number) {
     if (this.state === 'dead') return;
+    if (this.def.night) {
+      const dark = this.scene.env.night > THREATS.night.dark;
+      if (dark !== this.up && (dark || this.state === 'wander')) this.surface(dark);
+      if (!this.up) return;
+    }
     const p = this.scene.player;
     const dx = p.x - this.x, dy = p.y - this.y;
     const dist = Math.hypot(dx, dy);
     const v = this.body.velocity;
-    const canSee = p.alive && !p.locked && dist < this.def.senseRange && !this.scene.playerSafe && !this.scene.planet.shy;
+    const shy = this.scene.planet.shy && !this.def.bold;
+    const canSee = p.alive && !p.locked && dist < this.def.senseRange && !this.scene.playerSafe && !shy;
     // on a shy world it keeps its distance: scurries off when you come close
-    const fleeing = this.scene.planet.shy && p.alive && dist < this.def.senseRange * 0.6;
+    const fleeing = shy && p.alive && dist < this.def.senseRange * 0.6;
 
     switch (this.state) {
       case 'wander':
@@ -126,7 +144,7 @@ export class Skitter implements Enemy {
     this.scene.fx.debris(x, y - 4, 14);
     this.scene.onEnemyKilled(this);
     this.scene.time.delayedCall(110, () => {
-      for (let i = 0; i < (this.def.drops.ember ?? 0); i++) this.scene.spawnShard(x, y, dir);
+      this.scene.dropLoot(this.def.drops, x, y, dir);
     });
     this.scene.tweens.add({
       targets: this.sprite, alpha: 0, scaleX: 1.5, scaleY: 0.2, duration: 260, ease: 'Quad.easeOut',

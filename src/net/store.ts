@@ -75,6 +75,11 @@ export interface ReplicantSave {
      * (0..5), the designs it printed toward opening the stars (building ids), Thales' words already said. Missing: a Vessel from
      * before the beginning existed (no gate, nothing to grow) */
     tutorial?: { step: 'wake' | 'printer' | 'designs' | 'open'; grown: number; printed: string[]; told: string[]; landed?: boolean };
+    /** the player's one current goal (src/core/goals.ts): its key, how many were met, those passed over */
+    /** landmarks (landmarks.json): the last real day each paid and how often; a moth of Lanternfen follows you */
+    marks?: Record<string, { day: string; n: number }>;
+    moth?: boolean;
+    goal?: { key: string; done: number; skip: string[] };
   };
   stats?: Partial<Record<'speed' | 'light' | 'gather', number>>;
   parent_id?: string | null;
@@ -213,7 +218,7 @@ export interface Building extends Blueprint {
   design?: string; printStart?: number; printMs?: number;
   /** a copy's blueprint the Cems print (where a bed is awake): it rises with the clock from printStart like a design */
   cems?: boolean;
-  /** begun by a day of life (the ridge lookout, mind.json day.lookout) before the game gave it a lot: placed on load */
+  /** begun by a day of life (the ridge lookout, a design printed with print_design) before the game gave it a place: placed on load */
   unplaced?: boolean;
   /** the ridge lookout's sign: the star last watched from it, and by whom */
   watching?: string; watchedBy?: string; /** the temper of the star watched, where a Flare Almanac stands */ watchTemper?: 'restless' | 'dim' | 'steady';
@@ -330,7 +335,7 @@ export interface Body { head: string; visor: string; torso: string; arms: string
 export interface Temperament { pace: 'slow' | 'steady' | 'quick'; sociability: 'solitary' | 'friendly' | 'clingy'; work: 'builder' | 'wanderer' | 'balanced'; bedtime: 'early' | 'late' | 'even'; risk: 'careful' | 'bold' }
 export interface Want { text: string; category: 'build' | 'explore' | 'tend' | 'make art' | 'care for others' | 'learn'; done: boolean; at: number }
 export interface MindAction {
-  type: 'note' | 'mail' | 'request' | 'rename' | 'look' | 'melody' | 'demolish' | 'cut' | 'dig' | 'furnish' | 'become' | 'wants' | 'building' | 'tell' | 'propose' | 'journal' | 'gather' | 'go' | 'travel' | 'vessel' | 'back' | 'press' | 'lesson' | 'sit' | 'plant' | 'tend' | 'lookout' | 'watch' | 'memory';
+  type: 'note' | 'mail' | 'request' | 'rename' | 'look' | 'melody' | 'demolish' | 'cut' | 'dig' | 'furnish' | 'become' | 'wants' | 'building' | 'tell' | 'propose' | 'journal' | 'gather' | 'go' | 'travel' | 'vessel' | 'back' | 'press' | 'lesson' | 'sit' | 'plant' | 'tend' | 'lookout' | 'watch' | 'memory' | 'print' | 'seedbed';
   /** travel (a day of life): the star's id it flew to (`to` holds its name) */
   star?: string;
   /** gather (a day of life, applied to the store server side): material (the field below) and how much; go: where it went and why */
@@ -351,6 +356,8 @@ export interface MindAction {
   traits?: ReplicantSave['traits']; wants?: Want[];
   /** furnish: where in the room (wall, corner, center, beside) and the kit color it chose */
   placement?: string; color?: string;
+  /** print (a day, server side): the design the Cems were asked for (its name in `name`) */
+  design?: string;
   /** building: the blueprint */
   width?: number; height?: number; material?: string; roof?: string; door?: string; primary?: string; secondary?: string;
   /** melody: the voice chosen and the tune (scale degrees) */
@@ -668,7 +675,7 @@ export class LocalStore implements GameStore {
   async discoveredStars() { return [...this.db.discovered]; }
   async litBeacons() { return Object.values(this.db.planets).filter((p) => p.data.beacon?.lit).map((p) => p.star_id); }
   async networkWorlds() {
-    return Object.values(this.db.planets).map((p) => ({ star: p.star_id, planet: p.planet_index, buildings: structuredClone(p.data.buildings ?? []), archive: structuredClone(p.data.archive ?? []) }));
+    return Object.values(this.db.planets).map((p) => ({ star: p.star_id, planet: p.planet_index, buildings: structuredClone(p.data.buildings ?? []), archive: structuredClone(p.data.archive ?? []), supplies: { ...p.data.supplies }, embers: p.embers, cembed: p.data.cembed ?? null }));
   }
 
   async visitedPlanets() { return Object.values(this.db.planets).reverse().map((p) => ({ star: p.star_id, planet: p.planet_index })); }
@@ -927,10 +934,10 @@ export class CloudStore implements GameStore {
   }
 
   async networkWorlds() {
-    const { data, error } = await this.sb.from('planet_states').select('star_id,planet_index,buildings:data->buildings,archive:data->archive');
+    const { data, error } = await this.sb.from('planet_states').select('star_id,planet_index,buildings:data->buildings,archive:data->archive,supplies:data->supplies,cembed:data->cembed,embers');
     if (error) throw error;
-    return (data as { star_id: string; planet_index: number; buildings: Building[] | null; archive: ArchiveEntry[] | null }[])
-      .map((d) => ({ star: d.star_id, planet: d.planet_index, buildings: d.buildings ?? [], archive: d.archive ?? [] }));
+    return (data as { star_id: string; planet_index: number; buildings: Building[] | null; archive: ArchiveEntry[] | null; supplies: Record<string, number> | null; cembed: object | null; embers: number | null }[])
+      .map((d) => ({ star: d.star_id, planet: d.planet_index, buildings: d.buildings ?? [], archive: d.archive ?? [], supplies: d.supplies ?? {}, cembed: d.cembed, embers: d.embers ?? 0 }));
   }
 
   async visitedPlanets() {

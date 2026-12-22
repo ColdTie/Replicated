@@ -1,0 +1,12 @@
+{
+  "_doc": "Five worlds with a landmark and one thing you can only do there (Steve 2026-12-22: do five worlds well before adding more; src/entities/Landmark.ts). It stands out in the wilds, room (tiles) of open ground around it, within reach tiles of the square, placed last with a rng of its own; landing says which way it lies. say: its name in the landing's words and on the star map. perDay: how often it pays each real day (kept on your Vessel, traits.marks); gives: how much of the world's own material. chimes (Glasswind): strike a chime and the arch plays notes; play them back and the wind lies down for as long as you stay. mirror (Mirrorfen): the pool shows the Vessels far away, one after another, with what they would tell you. vent (Cinderwake): it takes ember Ember and throws out n of a glass some design of the Cems needs, from any world. moth (Lanternfen): follow it from lantern to lantern through the dark; at the last one it goes with you, on every world. dowse (Sunsilt): strike the ring and it hums for something buried; the hum quickens as you near it, and a swing on the spot digs it up.",
+  "room": [7, 5],
+  "reach": [15, 38],
+  "worlds": {
+    "glasswind": { "kind": "chimes", "say": "THE SINGING ARCH", "notes": 4, "gives": 6, "perDay": 1 },
+    "mirrorfen": { "kind": "mirror", "say": "THE FAR MIRROR", "everyMs": 7000, "perDay": 0, "gives": 0 },
+    "cinderwake": { "kind": "vent", "say": "THE ASHMAW", "ember": 20, "n": 3, "perDay": 0, "gives": 0 },
+    "lanternfen": { "kind": "moth", "say": "THE GREAT MOTH", "lanterns": 5, "gives": 6, "perDay": 1 },
+    "sunsilt": { "kind": "dowse", "say": "THE DOWSING RING", "farPx": [190, 420], "digPx": 18, "gives": 4, "extra": { "quartz": 4, "copper": 4 }, "perDay": 3 }
+  }
+}

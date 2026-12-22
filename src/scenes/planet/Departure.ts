@@ -123,7 +123,7 @@ export class Departure {
       blocked: !this.canLaunch(),
       ...(this.s.tutorial.active ? {
         only: this.s.tutorial.allowedKeys(), free: true, gateWhy: this.s.tutorial.gateWhy, guide: this.s.tutorial.guide,
-      } : {}),
+      } : this.s.vesselAway ? {} : { guide: this.s.goals.guide, guideWord: 'GOAL' }),
       mannies: mannyWorlds(r).map((w) => w.key),
       inManny: inManny(r),
       vessel: this.s.vesselAway ? r?.traits.ship ?? null : null,

@@ -80,6 +80,17 @@ export function paintTexture(scene: Phaser.Scene, key: string, r: { width: numbe
 export const designPrintMs = (m: Model, nurseries: number) => printMs(m, CAT, nurseries);
 
 /** Which designs a world can print: those whose needs all stand there (built). */
+/**
+ * What counts toward opening the next designs on a world: what stands there, and the Nous Chip once its Supercomputer
+ * stands and the galaxy has ever made one (a finished chip is taken off the bed to become a Vessel's mind, so it does
+ * not stay standing: without this every design after it closed again the moment it was taken; 2026-12-22).
+ */
+export function designsKnown(built: Iterable<string>, chipMade: boolean) {
+  const out = new Set(built);
+  if (chipMade && out.has('supercomputer')) out.add('nouschip');
+  return out;
+}
+
 export function designOpen(id: string, built: Set<string>) {
   const def = CAT.designs.find((d) => d.id === id);
   return !!def && (def.needs ?? []).every((n) => built.has(n));

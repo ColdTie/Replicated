@@ -88,6 +88,8 @@ export class Minds {
         else if (a.type === 'rename') log(`${a.was ?? 'a copy'} took the name ${a.name}`);
         else if (a.type === 'note') log(`${name} wrote itself a note`);
         else if (a.type === 'gather') log(`${name} gathered ${a.n ?? 'some'} ${a.material ?? 'supplies'}`);
+        else if (a.type === 'print') log(`${name} asked the Cems for a ${a.name ?? 'design'}, and they printed it`);
+        else if (a.type === 'seedbed') log(`${name} seeded a bed of the Cems here: they are awake now`);
         else if (a.type === 'go') log(`${name} went to ${a.place ?? 'somewhere'}`);
         else if (a.type === 'sit') log(`${name} sat with ${a.with ?? 'a companion'} for ${a.hours === 1 ? 'an hour' : `${a.hours ?? 1} hours`}${a.place ? ` at ${a.place}` : ''}`);
         else if (a.type === 'lesson') log(a.act === 'open' ? `${name} opened the printer lessons for ${a.with}` : a.act === 'work' ? `${name} worked printer lesson ${a.step} for ${a.with}` : `${name} checked ${a.with}'s printer lesson ${a.step}`);
@@ -447,10 +449,11 @@ export class Minds {
       talk: (id: string, text: string) => void this.talkTo(id, text),
       give: (id: string) => this.giveTo(id),
       awaken: (id: string) => void this.awakenCopy(id),
+      otherGoal: () => { this.s.goals.skip(); this.s.goals.update(Infinity); void reopen(); },
       vote: (id: string, against: boolean | null) => { void st.voteWish(id, { id: me.id, name: me.name }, against).catch((e) => console.warn('vote', e)).then(() => reopen('wishes')); },
     };
     openJournal({ quiet: quietMinds(health), spend: spent === null ? undefined : { usd: spent, cap: MIND.budget.dailyUsd }, sparks: this.s.visit ? 0 : me.traits.sparks ?? 0, place: this.s.placeLabel,
-      me: { id: me.id, name: me.name, star: this.s.planet.star, planet: this.s.planet.planetIndex }, all, copies: this.s.npcs.map((n) => n.data), journal: j, shared, feelings, actions, tab,
+      me: { id: me.id, name: me.name, star: this.s.planet.star, planet: this.s.planet.planetIndex }, all, copies: this.s.npcs.map((n) => n.data), journal: j, shared, feelings, actions, tab, goal: this.s.goals.words(),
       buildings: this.s.buildings.describe(nameOf), archive: this.s.archive, loom: this.s.loom, cemwright: this.s.cemwright, sharedWatches: this.s.sharedWatches(), pulse: this.s.pulse(), almanac: this.s.almanac(), orrery: this.s.orrery(), lessons: lessonLines(this.s.lessons), garden: gardenLines(this.s.plants), warren: this.s.warren.data.rooms.length ? describeWarren(this.s.warren.data, null, nameOf) : [], supplies: this.s.npcs.length ? this.s.warren.describeSupplies() : undefined, shortages: this.s.warren.shortages() });
   }
 

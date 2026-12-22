@@ -1,0 +1,28 @@
+{
+  "_doc": "One threat per world, and what facing it pays (Steve 2026-12-22). A hand-made world not listed under worlds is calm: the homeworld, Earth, the Cems' world, the Sunwell Orchard, Brightwater, Sillbrook, Rootmere, Stillwater, Chimewater and Hollowsong are havens (Solace and Cinder Sounding keep the creatures of planets.json). The town is always safe. kind creatures: they live out in the wilds and come at you, day or night. kind night: they sleep under the ground by day and come up in the dark (above night.dark of the sky's night). Both use enemies.json's creatures and leave drops.own of the world's own material besides their Ember. kind storm: a storm crosses the wilds (src/entities/Storm.ts): warnMs of rising wind, then blowMs of it; in the open it pushes you and hurts every hurtMs, beside a rock, a wall, a tree or in the town it does not; if you were out in it, it uncovers loot of the world's own material around you. name: its words; color: its streaks (palette index). Creatures are placed last with a rng of their own, so no older thing on a world moves. word: what the star map says.",
+  "words": { "creatures": "CREATURES HUNT HERE", "night": "THE NIGHTS ARE RESTLESS", "storm": "STORMS CROSS IT", "calm": "A CALM WORLD" },
+  "drops": { "own": 2 },
+  "night": { "dark": 0.5 },
+  "storm": { "firstMs": [45000, 70000], "everyMs": [140000, 220000], "warnMs": 6000, "blowMs": 14000, "hurtMs": 3200, "graceMs": 1500, "push": 26, "lee": 20, "loot": 5, "lootPx": [24, 76] },
+  "worlds": {
+    "tides": { "kind": "creatures", "enemies": { "skitter": 8 } },
+    "sporeveil": { "kind": "creatures", "enemies": { "spitter": 6, "skitter": 3 } },
+    "hushfen": { "kind": "creatures", "enemies": { "hopper": 8 } },
+    "lanternreef": { "kind": "creatures", "enemies": { "skitter": 6, "hopper": 3 } },
+    "verrin": { "kind": "creatures", "enemies": { "skitter": 6, "spitter": 3 } },
+    "glimmerfield": { "kind": "creatures", "enemies": { "hopper": 6, "spitter": 2 } },
+    "lanternfen": { "kind": "creatures", "enemies": { "hopper": 7 } },
+    "murrowfell": { "kind": "night", "enemies": { "skitter": 12 } },
+    "brinehollow": { "kind": "night", "enemies": { "skitter": 11 } },
+    "mirrorfen": { "kind": "night", "enemies": { "skitter": 11 } },
+    "lanternmere": { "kind": "night", "enemies": { "skitter": 10 } },
+    "glasswind": { "kind": "storm", "name": "GLASS WIND", "color": 18 },
+    "quillfall": { "kind": "storm", "name": "QUILL STORM", "color": 19 },
+    "cinderwake": { "kind": "storm", "name": "ASH FALL", "color": 9 },
+    "sunsilt": { "kind": "storm", "name": "SILT STORM", "color": 11 },
+    "saltglint": { "kind": "storm", "name": "SALT WIND", "color": 19 },
+    "saltveil": { "kind": "storm", "name": "BRINE GALE", "color": 28 },
+    "dimfall": { "kind": "storm", "name": "DUSK STORM", "color": 10 },
+    "thawmere": { "kind": "storm", "name": "ICE BREATH", "color": 18 }
+  }
+}

@@ -8,8 +8,8 @@ import { paletteCss as css } from './overlay';
 export interface PlanetEntry { star: string; planet: number; name: string; sub: string; details: string[]; mark?: string }
 /** recent and closest as usual; found (a search) replaces both; closestTitle names the filter in force */
 export interface PlanetGroups { recent: PlanetEntry[]; closest: PlanetEntry[]; found?: PlanetEntry[]; closestTitle?: string }
-/** The filters over CLOSEST: every star, routes flown, worlds with Vessels, never visited, bright stars. */
-export const FILTERS = ['ALL', 'CHARTED', 'VESSELS', 'NEW', 'BRIGHT'] as const;
+/** The filters over CLOSEST: every star, hand-made worlds (every one, by distance), routes flown, worlds with Vessels, never visited, bright stars. */
+export const FILTERS = ['ALL', 'MADE', 'CHARTED', 'VESSELS', 'NEW', 'BRIGHT'] as const;
 export type Filter = (typeof FILTERS)[number];
 
 let styled = false;
@@ -77,13 +77,13 @@ export class PlanetMenu {
     head.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.toggle(); });
     this.list = document.createElement('div');
     this.list.className = 'pm-list';
-    // a search box (any star by name) and the filters over CLOSEST
+    // a search box (any star or hand-made world by name) and the filters over CLOSEST
     const tools = document.createElement('div');
     tools.className = 'pm-tools';
     this.search = document.createElement('input');
     this.search.type = 'search';
-    this.search.placeholder = 'FIND A STAR';
-    this.search.setAttribute('aria-label', 'Find a star');
+    this.search.placeholder = 'FIND A STAR OR WORLD';
+    this.search.setAttribute('aria-label', 'Find a star or world');
     this.search.addEventListener('input', () => this.onQuery?.(this.search.value.trim(), this.filter));
     // typing stays in the box: no key reaches the map (Space or Enter would launch); Enter picks the first match, Esc clears
     this.search.addEventListener('keydown', (e) => {

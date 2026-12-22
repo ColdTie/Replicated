@@ -11,8 +11,8 @@
 // planet_states.data.buildings; blueprints share the warren's shape so a building can get an interior later.
 import Phaser from 'phaser';
 import { sound } from '../audio/Sound';
-import { BUILDINGS, PALETTE, SUPPLIES } from '../core/data';
-import { blueprintModel, CAT, designModel, designNeeds, designOpen, designPrintMs, paintTexture, worldView } from '../core/designs';
+import { BUILDINGS, madeAt, materialName, PALETTE, SUPPLIES } from '../core/data';
+import { blueprintModel, CAT, designModel, designNeeds, designOpen, designPrintMs, designsKnown, paintTexture, worldView } from '../core/designs';
 import BIO from '../data/bioworks.json';
 import { session } from '../core/session';
 import type { Light } from '../fx/Lighting';
@@ -51,10 +51,19 @@ export class Buildings {
       if (b.material === 'wood') { b.material = 'stone'; done = true; }
       if (!b.paid && b.cost && 'wood' in b.cost) { delete b.cost.wood; done = true; }
     }
-    // a building a day of life began while nobody played (the ridge lookout) takes the town's next free lot now
+    // what a day of life began while nobody played takes its place now: the town's next free lot (the ridge lookout, a
+    // design printed with print_design), a street lamp spot (a lantern), the Cem bed (a Nous Chip)
     for (const b of this.list) {
       if (!b.unplaced || b.vetoed) continue;
-      const i = lotForBuilding(scene.map.town, scene.townState);
+      const kind = b.design ? designModel(b.design)?.def.place : undefined;
+      if (kind === 'post' || kind === 'bed') {
+        const spot = kind === 'post' ? this.freePost() : this.bedSpot();
+        if (!spot) continue;
+        b.x = spot.x; b.y = spot.y; delete b.unplaced;
+        done = true;
+        continue;
+      }
+      const i = b.design ? this.printLot() : lotForBuilding(scene.map.town, scene.townState);
       if (i < 0) continue;
       const at = buildingSpot(scene.map.town.lots[i]);
       b.x = at.x; b.y = at.y; delete b.unplaced;
@@ -236,6 +245,11 @@ export class Buildings {
     for (const b of this.list) if (b.design && b.built && !b.vetoed) out.set(b.design, (out.get(b.design) ?? 0) + 1);
     return out;
   }
+  /** A Nous Chip was made once: one is carried, or a Vessel lives that was made with one. */
+  get chipMade() {
+    const me = session.replicant;
+    return (me?.traits.chips ?? 0) > 0 || [...this.scene.npcs.map((n) => n.data), ...this.scene.minds.everyone].some((r) => r.id !== me?.id && !r.traits.thales);
+  }
   /** How many finished designs of this kind stand on this world (Lightbeds: lignin by the clock). */
   builtOf(id: string) { return this.designsBuilt().get(id) ?? 0; }
   /** A finished design of this kind stands on this world (a Sunlattice: warren panels can be furnished). */
@@ -279,14 +293,15 @@ export class Buildings {
   whyNot(id: string): string | null {
     const m = designModel(id);
     if (!m) return 'UNKNOWN DESIGN';
-    const built = new Set(this.designsBuilt().keys());
+    const def = m.def;
+    const built = designsKnown(this.designsBuilt().keys(), this.chipMade);
     if (!designOpen(id, built)) return `NEEDS ${designNeeds(id, built).join(' AND ')}`;
     if (!this.scene.bioworks?.awake) return 'THE CEMS ARE ASLEEP';
     if (this.printing.length >= BIO.maxPrints) return 'THE CEMS ARE BUSY';
     const place = m.def.place;
     if (place === 'bed' ? !this.bedSpot() : place === 'post' ? !this.freePost() : this.printLot() < 0) return place === 'bed' ? 'NO ROOM ON THE BED' : 'NO ROOM IN THE TOWN';
     const short = Object.entries(m.cost).find(([k, n]) => (k === 'ember' ? this.scene.embers : Math.floor(this.scene.supplies[k] ?? 0)) < n);
-    if (short) return `NEED MORE ${short[0].toUpperCase()}`;
+    if (short) return `NEED MORE ${materialName(short[0])}${def.from?.[short[0]] ? `: ${madeAt(short[0])} MAKES IT` : ''}`;
     return null;
   }
 

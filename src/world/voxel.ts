@@ -10,6 +10,7 @@ export interface Part {
 }
 export interface DesignDef {
   id: string; name: string; gives: string; about: string; needs?: string[]; parts: Part[];
+  /** a material only one other world makes, and how much of it the design takes besides its voxels */ from?: Record<string, number>;
   /** 'post': stands at a free street lamp spot instead of taking a lot; 'bed': printed on the Cem bed itself, a thing
    * you carry (the Nous Chip), not a building */ place?: 'post' | 'bed';
 }
@@ -111,6 +112,7 @@ export function buildModel(def: DesignDef, cat: Catalog): Model {
   for (const [m, n] of Object.entries(counts)) for (const [res, per] of Object.entries(C.perVoxel[m] ?? {})) raw[res] = (raw[res] ?? 0) + n * per;
   const cost: Record<string, number> = {};
   for (const [res, n] of Object.entries(raw)) cost[res] = Math.max(1, Math.ceil(n * (1 + complexity * C.markup)));
+  for (const [res, n] of Object.entries(def.from ?? {})) cost[res] = (cost[res] ?? 0) + n;
   const seconds = Math.round((C.baseSeconds + volume * C.secondsPerVoxel) * (1 + complexity * C.secondsPerComplexity));
   // print order: layer by layer, the back row first, the head running to and fro along each row
   const order: number[] = [];

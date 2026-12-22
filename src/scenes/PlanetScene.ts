@@ -4,7 +4,7 @@ import { chart, isCharted, loadRoutes } from '../core/routes';
 import SOUND_DATA from '../data/sound.json';
 import { sound, type Surface } from '../audio/Sound';
 import { anim, tex } from '../core/assets';
-import { BACKEND, BEACON, BUILDINGS, ENEMIES, ITEMS, MIND, PALETTE, PLANETS, PLAYER, STRUCTURES, SUPPLIES, TOWN_SAFE_TILES, VILLAGE, WARREN, hex, type HopperDef, type PlanetDef, type SkitterDef, type SpitterDef } from '../core/data';
+import { BACKEND, BEACON, BUILDINGS, ENEMIES, ITEMS, MIND, PALETTE, PLANETS, PLAYER, STRUCTURES, SUPPLIES, TOWN_SAFE_TILES, THREATS, threatOf, VILLAGE, WARREN, hex, type EnemyDef, type HopperDef, type PlanetDef, type SkitterDef, type SpitterDef } from '../core/data';
 import { DRIFT, replicate, stat } from '../core/drift';
 import { session } from '../core/session';
 import { Base } from '../entities/Base';
@@ -27,7 +27,9 @@ import { inManny, vesselAway, vesselHere } from '../core/mannies';
 import { demoWarren } from '../world/warren';
 import { planetAt } from '../world/system';
 import { Player, squash } from '../entities/Player';
-import { CrystalNode, NODE, Shard, Spark, type NodeKind } from '../entities/Resources';
+import { Storm } from '../entities/Storm';
+import { Companion, Landmark } from '../entities/Landmark';
+import { CrystalNode, NODE, ownLook, Shard, Spark, type NodeKind } from '../entities/Resources';
 import { Skitter } from '../entities/Skitter';
 import { Spitter, Spore } from '../entities/Spitter';
 import { Butterflies, Flock, Grazer } from '../entities/Wildlife';
@@ -48,6 +50,7 @@ import { Departure } from './planet/Departure';
 import { Link } from './planet/Link';
 import { Homeworld } from './planet/Homeworld';
 import { Tutorial } from './planet/Tutorial';
+import { GoalKeeper } from './planet/Goal';
 import { WakeChoice, type WakeOrHold } from '../ui/wakeChoice';
 import { Hands } from './planet/Hands';
 import { Homecoming } from './planet/Homecoming';
@@ -97,7 +100,7 @@ export class PlanetScene extends Phaser.Scene {
   network: NetWorld[] = [];
   /** the network with this world's buildings and archive as they stand now */
   netWorlds(): NetWorld[] {
-    const here = { star: this.planet.star, planet: this.planet.planetIndex, buildings: this.buildings?.list ?? [], archive: this.archive };
+    const here = { star: this.planet.star, planet: this.planet.planetIndex, buildings: this.buildings?.list ?? [], archive: this.archive, supplies: this.supplies, embers: this.embers, cembed: this.bioworks?.awake ? {} : null };
     return [...this.network.filter((w) => w.star !== here.star || w.planet !== here.planet), here];
   }
   /** How long a letter from here takes to a Vessel at that star (light speed, the beacon lattice, the Cem Minds, the Relay Cairns). */
@@ -187,6 +190,11 @@ export class PlanetScene extends Phaser.Scene {
   shot = false;
   /** The player stands in the town (or close by): no creature goes after them (enemies.json townSafe). */
   playerSafe = false;
+  /** the storm that crosses this world now and then (threats.json) */
+  storm?: Storm;
+  /** the world's landmark (landmarks.json) and the moth that follows you (traits.moth) */
+  landmark?: Landmark;
+  companion?: Companion;
   /** Screenshot mode: enemies hold still. */
   private frozen = false;
 
@@ -230,6 +238,7 @@ export class PlanetScene extends Phaser.Scene {
   readonly linker = new Link(this);
   readonly homeworld = new Homeworld(this);
   readonly tutorial = new Tutorial(this);
+  readonly goals = new GoalKeeper(this);
   /** the maker's choice over the Replicator (wake or hold) while it is open */
   choice?: WakeChoice;
 
@@ -283,6 +292,7 @@ export class PlanetScene extends Phaser.Scene {
     this.trade.reset();
     this.homeworld.reset();
     this.tutorial.reset();
+    this.goals.reset();
     this.choice = undefined;
     this.bioworks = undefined;
     this.wild = undefined;
@@ -503,7 +513,9 @@ export class PlanetScene extends Phaser.Scene {
     this.time.delayedCall(2500, () => this.towner.grantGifts(save?.data.gifts));
     if (!this.shot && !this.visit) { this.warren.applyOffline(this.awayHours); this.buildings.applyOffline(this.awayHours); this.trade.accrueAway(this.awayHours); }
     for (const e of m.enemies) {
-      const def = ENEMIES[e.type];
+      // the world's threat (threats.json): bold, and it leaves the world's own material
+      const t = e.threat ? { bold: true, night: threatOf(p.id)?.kind === 'night' } : null;
+      const def = (t ? { ...ENEMIES[e.type], ...t, drops: { ...ENEMIES[e.type].drops, ...THREATS.drops } } : ENEMIES[e.type]) as EnemyDef;
       const ex = e.x * 16 + 8, ey = e.y * 16 + 8;
       if (def.kind === 'hopper') this.enemies.push(new Hopper(this, def as HopperDef, ex, ey));
       else if (def.kind === 'spitter') this.enemies.push(new Spitter(this, def as SpitterDef, ex, ey));
@@ -521,7 +533,7 @@ export class PlanetScene extends Phaser.Scene {
       }
     }
     session.store?.litBeacons().then((l) => { this.litBeacons = l; }).catch(() => undefined);
-    session.store?.networkWorlds().then((w) => { this.network = w; return this.chartWayhollows(); }).catch(() => undefined);
+    session.store?.networkWorlds().then((w) => { this.network = w; void this.goals.load().catch(() => undefined); return this.chartWayhollows(); }).catch(() => undefined);
 
     // Player: a returning replicant appears where it was; a new one at the cradle's spot below the vessel
     const r = session.replicant;
@@ -545,6 +557,10 @@ export class PlanetScene extends Phaser.Scene {
     // Physics
     this.physics.world.setBounds(0, 0, pw, ph);
     const nodeZones = this.nodes.map((n) => n.zone);
+    this.storm = Storm.for(this);
+    this.landmark = Landmark.for(this);
+    this.companion = session.replicant?.traits.moth && !this.shot && !this.visit ? new Companion(this) : undefined;
+    if (this.landmark && !this.shot) this.time.delayedCall(9000, () => this.landmark?.announce());
     const enemyZones = this.enemies.map((e) => e.zone);
     this.physics.add.collider(this.player.zone, [this.walls, this.solids, ...nodeZones, ...this.enemies.filter((e) => e instanceof Spitter || e instanceof Guardian).map((e) => e.zone)] as Phaser.Types.Physics.Arcade.ArcadeColliderType);
     this.physics.add.collider(enemyZones, [this.walls, this.solids, ...nodeZones] as Phaser.Types.Physics.Arcade.ArcadeColliderType);
@@ -939,6 +955,7 @@ export class PlanetScene extends Phaser.Scene {
       this.player.update(time, dt, input);
       this.playerSafe = this.inTown(this.player.x, this.player.y);
       if (!this.frozen) for (const e of this.enemies) e.update(time, dt);
+      if (!this.frozen && !this.visit) this.storm?.update(time, dt);
       for (const s of this.shards) s.update(time, dt);
       this.shards = this.shards.filter((s) => !s.collected);
       for (const s of this.sparks) s.update(time, dt);
@@ -974,9 +991,12 @@ export class PlanetScene extends Phaser.Scene {
     this.trade.update(dt);
     this.buildings.update(time, dt);
     this.homeworld.update(time);
+    this.goals.update(time);
     this.tutorial.update(time, dt);
     this.bioworks?.update(time, dt);
     this.wild?.update(time);
+    this.landmark?.update(time, dt);
+    this.companion?.update(time, dt);
     this.warren.update(dt);
     this.updateHatch(dt);
     this.minds.tickMinds(dt);
@@ -1441,6 +1461,7 @@ export class PlanetScene extends Phaser.Scene {
       sound.mineral(n.kind);
       hit = true;
     }
+    if (!hit && this.landmark?.strike(hx, hy, radius)) hit = true;
     // nothing alive in reach: the swing works on the village (rock, a building being raised); trees are scenery
     if (!hit && this.hands.swing(hx, hy, radius)) hit = true;
     for (const sp of this.spores) {
@@ -1637,6 +1658,12 @@ export class PlanetScene extends Phaser.Scene {
     this.pending.nodes[n.key] = { hits: n.hits, at: Date.now() };
   }
 
+  /** What a fallen creature leaves: its Ember, and the world's own material from a threat (threats.json). */
+  dropLoot(drops: { ember?: number; own?: number }, x: number, y: number, dir?: Phaser.Math.Vector2) {
+    for (let i = 0; i < (drops.ember ?? 0); i++) this.spawnShard(x, y, dir);
+    for (let i = 0; i < (drops.own ?? 0); i++) this.spawnShard(x, y, dir, 'own');
+  }
+
   spawnShard(x: number, y: number, dir?: Phaser.Math.Vector2, kind: NodeKind = 'ember') {
     this.shards.push(new Shard(this, x, y, dir, kind));
   }
@@ -1646,9 +1673,10 @@ export class PlanetScene extends Phaser.Scene {
     if (kind !== 'ember') {
       // iron, hydrogen, salt, quartz and copper go into this world's store (husks and the Cems' designs are made of them)
       sound.pickup(kind);
-      this.warren.add(kind, 1);
-      this.fx.sparks(x, y - 4, NODE[kind].spark[0], 5);
-      this.fx.floatIcon(this.player.x, this.player.y - 22, ITEMS[kind].sprite);
+      const own = kind === 'own' ? ownLook(this) : null;
+      this.warren.add(own ? this.trade.own : kind, 1);
+      this.fx.sparks(x, y - 4, own?.glow ?? NODE[kind].spark[0], 5);
+      this.fx.floatIcon(this.player.x, this.player.y - 22, ITEMS[kind].sprite, own?.icon);
       return;
     }
     this.embers++;

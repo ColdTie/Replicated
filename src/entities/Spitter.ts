@@ -44,7 +44,7 @@ export class Spitter implements Enemy {
     this.body.setVelocity(0, 0);
     const p = this.scene.player;
     const dist = Math.hypot(p.x - this.x, p.y - this.y);
-    const canSee = p.alive && !p.locked && dist < this.def.fireRange && !this.scene.playerSafe && !this.scene.planet.shy;
+    const canSee = p.alive && !p.locked && dist < this.def.fireRange && !this.scene.playerSafe && (!this.scene.planet.shy || !!this.def.bold);
     if (this.state === 'idle' && canSee && time > this.stateUntil) {
       this.state = 'windup';
       this.stateUntil = time + this.def.windupMs;
@@ -89,7 +89,7 @@ export class Spitter implements Enemy {
     this.scene.fx.debris(x, y - 6, 16);
     this.scene.onEnemyKilled(this);
     this.scene.time.delayedCall(110, () => {
-      for (let i = 0; i < (this.def.drops.ember ?? 0); i++) this.scene.spawnShard(x, y, dir);
+      this.scene.dropLoot(this.def.drops, x, y, dir);
     });
     this.scene.tweens.killTweensOf(this.sprite);
     this.scene.tweens.add({

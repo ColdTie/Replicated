@@ -195,8 +195,10 @@ export interface JournalView {
   orrery?: OrreryWorld[];
   /** the Flare Almanac as this world knows it (Watcher's wish): a star's temper, who wrote it, by star id */
   almanac?: Record<string, { temper: string; by: string; at: number }>;
+  /** the player's current goal in words (src/scenes/planet/Goal.ts) */
+  goal?: { what: string; next: string } | null;
   /** the player's actions */
-  actions?: { talk(id: string, text: string): void; give(id: string): void; awaken(id: string): void; vote(id: string, against: boolean | null): void };
+  actions?: { talk(id: string, text: string): void; give(id: string): void; awaken(id: string): void; vote(id: string, against: boolean | null): void; otherGoal(): void };
   /** Sparks the original holds (beacons; a Spark birth carries a copy's memories) */
   sparks?: number;
   /** what the minds have cost today, against the day's budget (mind.json budget) */
@@ -249,6 +251,7 @@ export function openJournal(v: JournalView) {
   const top: string[] = [];
   if (v.quiet) top.push(`<p class="warn">The minds have been quiet since ${esc(v.quiet.since)}: ${esc(v.quiet.error)}</p>`);
   if (v.spend) top.push(`<p class="mute">${v.spend.usd >= v.spend.cap ? `The minds have spent today's $${v.spend.cap.toFixed(2)} and rest until tomorrow.` : `The minds today: $${v.spend.usd.toFixed(2)} of $${v.spend.cap.toFixed(2)}.`}</p>`);
+  if (v.goal) top.push(`<p>${esc(v.goal.what)}<small>${esc(v.goal.next)}</small>${v.actions ? ' <button type="button" class="b" data-goal>SOMETHING ELSE</button>' : ''}</p>`);
   const talkBox = (id: string, nm: string, give: boolean) => v.actions
     ? `<div class="act"><input type="text" maxlength="200" placeholder="write to ${esc(nm)}" data-talk="${esc(id)}"><button type="button" class="b" data-send="${esc(id)}">SEND</button>${give ? `<button type="button" class="b" data-give="${esc(id)}">GIVE 5 EMBER</button>` : ''}</div>` : '';
   const bar = (label: string, x: number | undefined) => x === undefined ? '' : `<span>${label}<span class="bar"><i style="width:${Math.round(Math.max(0, Math.min(1, x)) * 100)}%;background:${css(PALETTE[x < 0.25 ? 10 : x < 0.6 ? 9 : 12])}"></i></span></span>`;
@@ -469,6 +472,7 @@ export function openJournal(v: JournalView) {
     if (t.dataset.tab) { show(t.dataset.tab as JournalTab); return; }
     const a = v.actions;
     if (!a) return;
+    if (t.dataset.goal !== undefined) { a.otherGoal(); return; }
     if (t.dataset.for) a.vote(t.dataset.for, t.classList.contains('on') ? null : false);
     else if (t.dataset.against) a.vote(t.dataset.against, t.classList.contains('on') ? null : true);
     else if (t.dataset.give) a.give(t.dataset.give);

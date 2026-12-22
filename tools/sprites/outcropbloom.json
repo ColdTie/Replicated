@@ -1,0 +1,93 @@
+{
+ "_doc": "A world's own growth (items.json own: lightsilk, mycelglass, lichenglass, shells): soft caps and threads in the world's accent, glowing at the tips. Frames: whole, chipped, broken, stubs.",
+ "size": [
+  16,
+  16
+ ],
+ "tinted": true,
+ "legend": {
+  ".": null,
+  "o": 25,
+  "d": "a0",
+  "m": "a1",
+  "l": "a2",
+  "w": 19,
+  "s": 21,
+  "t": 22
+ },
+ "animations": {},
+ "frames": [
+  [
+   "................",
+   "......w.........",
+   ".....olo........",
+   "....olllo...w...",
+   "...olmmmlo.olo..",
+   "...ommmmmoolllo.",
+   "....oodoo.ommmmo",
+   "..w...do...odoo.",
+   ".olo..do....do..",
+   "olllo.do.w..do..",
+   "ommmo.dooolodo..",
+   ".odo.oddolllodo.",
+   "..do.oddommmodo.",
+   ".oddoddddodoodo.",
+   "odddddddddddddo.",
+   ".oooooooooooooo."
+  ],
+  [
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "...oooooooooooo.",
+   "....oodoo.ommmmo",
+   "..w...do...odoo.",
+   ".olo..do....do..",
+   "olllo.do.w..do..",
+   "ommmo.dooolodo..",
+   ".odo.oddolllodo.",
+   "..do.oddommmodo.",
+   ".oddoddddodoodo.",
+   "odddddddddddddo.",
+   ".oooooooooooooo."
+  ],
+  [
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "ooooo.oo.o..oo..",
+   "ommmo.dooolodo..",
+   ".odo.oddolllodo.",
+   "..do.oddommmodo.",
+   ".oddoddddodoodo.",
+   "odddddddddddddo.",
+   ".oooooooooooooo."
+  ],
+  [
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "..oo.oooooooooo.",
+   ".oddoddddodoodo.",
+   "odddddddddddddo.",
+   ".oooooooooooooo."
+  ]
+ ]
+}

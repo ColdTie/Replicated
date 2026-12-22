@@ -372,7 +372,8 @@ export class Warren {
   /** Whether the store holds iron enough to press scrap and still keep its reserve. */
   get canPress() {
     const p = SUPPLIES.press;
-    return (this.supplies.iron ?? 0) - p.iron >= p.keepIron && (this.supplies.scrap ?? 0) + p.scrap <= this.cap;
+    // (a world without a workbench yet keeps only a little: its first lamp and workbench come first)
+    return (this.supplies.iron ?? 0) - p.iron >= (this.hasWorkbench ? p.keepIron : p.keepIronNew) && (this.supplies.scrap ?? 0) + p.scrap <= this.cap;
   }
 
   /** A copy presses stored iron into scrap beside the hatch: the iron flies out, a few blows, the scrap flies back. */

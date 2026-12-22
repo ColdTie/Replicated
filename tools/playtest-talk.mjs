@@ -136,10 +136,11 @@ try {
   await page.keyboard.press('KeyE');
   await page.waitForTimeout(300);
   let bx = await box();
-  const glint = await ev((id) => { const n = window.__scene.npcs.find((q) => q.data.id === id); return { state: n.state, flip: n.sprite.flipX }; }, glintId);
+  const glint = await ev((id) => { const n = window.__scene.npcs.find((q) => q.data.id === id); return { state: n.state, flip: n.sprite.flipX, faces: n.sprite.flipX === window.__scene.player.x < n.x }; }, glintId);
   log('open', JSON.stringify({ ...bx, text: bx.text.slice(0, 60) }), JSON.stringify(glint));
   if (!bx.open || bx.section !== 'SAYS') fail('E did not open the talk box on SAYS');
-  if (glint.state !== 'talk' || !glint.flip) fail('Glint did not stop and turn to face the player');
+  // (on a slow machine a frame can carry the player past it: it then faces the other way)
+  if (glint.state !== 'talk' || !glint.faces) fail('Glint did not stop and turn to face the player');
   if (!bx.typing) fail('SAYS did not type out');
   const typeStart = Date.now();
   await typed();

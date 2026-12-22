@@ -26,6 +26,7 @@ export class UIScene extends Phaser.Scene {
   private chipCounter!: Phaser.GameObjects.Container;
   private chipText!: Phaser.GameObjects.BitmapText;
   private location?: Phaser.GameObjects.Container;
+  private goalBox?: Phaser.GameObjects.Container;
   private stickBase!: Phaser.GameObjects.Arc;
   private stickKnob!: Phaser.GameObjects.Arc;
   private actionBtn!: Phaser.GameObjects.Container;
@@ -99,11 +100,15 @@ export class UIScene extends Phaser.Scene {
       this.game.events.off('chips', this.onChips, this);
       this.game.events.off('supplies', this.onSupplies, this);
       this.game.events.off('titlecard', this.titleCard, this);
+      this.game.events.off('goal', this.showGoal, this);
       this.game.events.off('location', this.showLocation, this);
       this.game.events.off('notice', this.notice, this);
       this.game.events.off('perf', this.perf, this);
       this.game.events.off('talkable', this.onTalkable, this);
     });
+    this.goalBox = undefined;
+    this.game.events.on('goal', this.showGoal, this);
+    (this.scene.get('planet') as unknown as { goals?: { announce(): void } }).goals?.announce();
     this.talkBox = new TalkBox(this);
     this.talking = false;
     this.talkTarget = null;
@@ -256,6 +261,7 @@ export class UIScene extends Phaser.Scene {
     this.talking = on;
     if (on) { this.stickPointer = null; touch.x = 0; touch.y = 0; this.stickBase.setVisible(false); this.stickKnob.setVisible(false); this.swipes.clear(); }
     this.tweens.add({ targets: this.touchUi, alpha: on ? 0 : 1, duration: 160 });
+    this.goalBox?.setVisible(!on);
     this.onTalkable(on ? null : this.talkTarget, true);
   }
 
@@ -326,6 +332,22 @@ export class UIScene extends Phaser.Scene {
     });
     if (who.length > 7) items.push(ink(this.add.bitmapText(7, 11 + 7 * 9, 'pixel', `+${who.length - 7}`).setTint(PALETTE[21])));
     this.location = this.add.container(7, 19, items).setAlpha(0.7).setDepth(10);
+  }
+
+  /** The current goal (src/scenes/planet/Goal.ts), bottom left: what it is, and under it what to do next. It lights up
+   * when its words change, then rests dimmer. */
+  private showGoal(w: { what: string; next: string; done?: boolean } | null) {
+    this.tweens.killTweensOf(this.goalBox ?? {});
+    this.goalBox?.destroy();
+    this.goalBox = undefined;
+    if (!w) return;
+    const items: Phaser.GameObjects.GameObject[] = [
+      this.add.rectangle(0, 3, 3, 3, PALETTE[11]).setOrigin(0, 0.5),
+      ink(this.add.bitmapText(7, 0, 'pixel', w.what).setTint(PALETTE[w.done ? 12 : 20])),
+    ];
+    if (w.next) items.push(ink(this.add.bitmapText(7, 9, 'pixel', w.next).setTint(PALETTE[11])));
+    this.goalBox = this.add.container(7, this.scale.height - 20, items).setDepth(10).setVisible(!this.talking);
+    this.tweens.add({ targets: this.goalBox, alpha: { from: 1, to: 0.65 }, delay: 5000, duration: 900 });
   }
 
   /** ?perf: where the planet's load went, bottom left, for a while. */

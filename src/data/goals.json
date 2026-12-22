@@ -1,0 +1,7 @@
+{
+  "_doc": "One goal at a time after the beginning (Steve 2026-12-22; src/core/goals.ts, src/scenes/planet/Goal.ts). It is always a true need of the galaxy as it stands: cems (a Vessel lives on a world without an awake Cem bed), house (a bed is awake there but no House stands), ember (a Vessel's world holds less than ember.low Ember while the homeworld holds ember.spare more than ember.n), design (the next design no world has printed), vessel (a Nous Chip is carried and nobody was made yet). Requests and designs take turns, so the galaxy is helped and the Cems' tree grows. Kept on replicants.traits.goal ({ key, done, skip }); SOMETHING ELSE in the journal passes on it (the last `skips` stay passed over). It shows at the foot of the screen, a mote of light leads to what it wants next, and the star map rings the world to fly to. thanks: the lamps raised at the square of the world you helped with Ember, and how much the asker's purpose and company fill. nextMs: how long after one is done the next one shows.",
+  "ember": { "n": 40, "low": 30, "spare": 60 },
+  "skips": 6,
+  "thanks": { "lamps": 3, "ring": 20, "needs": 0.4, "words": ["You came all this way for me.", "It looks like a home now. Thank you.", "I will remember who brought this."] },
+  "nextMs": 7000
+}

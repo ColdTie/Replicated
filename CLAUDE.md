@@ -344,6 +344,10 @@ src/entities/Buildings.ts proposals, the original's approve / veto, paying, shar
 src/data/supplies.json   materials (stone, soil, scrap, Ember, iron, hydrogen, salt, quartz, copper and each world's
                          own), yields, storage, recipes; no wood (trees are scenery)
 src/data/items.json      Ember, iron and hydrogen: node hits, drops, colors, how many per world
+src/data/threats.json    one threat per world (creatures / night / storm) and what facing it pays; src/entities/Storm.ts
+src/data/landmarks.json  five worlds' landmarks and what you can only do there; src/entities/Landmark.ts (strike: a swing
+                         on it; Companion: the moth of traits.moth)
+src/data/goals.json      the one current goal after the beginning; src/core/goals.ts (pure), src/scenes/planet/Goal.ts
 src/data/manny.json      husks (mannies in code): cost (iron + hydrogen), where the vault stands, the doorway dwell
 src/core/mannies.ts      which worlds have your manny, whether you drive one, where the vessel is (traits.ship)
 src/scenes/planet/Link.ts linking: into a manny on another world, back to your own body aboard the vessel, the beam
@@ -444,6 +448,8 @@ One JSON object per replicant, read by the game and the mind alike. Every key is
 | state | `cargo` | `{ material, n, from }` what the vessel's hold carries between worlds (supplies.json signature), or null |
 | state | `goods` | `{ from, to, items }` what the hold carries to a world that lacks it (planets.json lacks: the homeworld's copper and quartz, up to signature.lacksHold each), unloaded there; or null |
 | state | `tutorial` | `{ step, grown, printed, told, landed }` the beginning (Tutorial.ts): step wake / printer / designs / open, grown 0..5, the ids of designs printed toward opening the stars, Thales' words already said. Missing: no gate, nothing grown |
+| state | `goal` | `{ key, done, skip }` the current goal (goals.json), those met, those passed over |
+| state | `marks`, `moth` | landmarks.json: the last day each landmark paid and how often; a moth of Lanternfen follows |
 | state | `culture` | `{ from, at }` a culture of Cems in the ship's hold (taken on launching from an awake bed, 'star:planet'); it seeds a bed on a world without one and stays aboard |
 | state | `wild` | `{ from, at }` wild Cems from the Cems' world in the ship's hold, until a Biolab changes them; `culture.strain` then carries the strain (bioworks.json strain) |
 | state | `inherit` | `{ from, name, wants }`: born with a Spark beside that copy; it carries its notes and remembers being it |
@@ -506,8 +512,8 @@ alone, the Cems wake and come aboard, three designs open the stars, all after a 
 journal, the plants drawn in the warren's planters), `node tools/playtest-cinder.mjs` (Cinder Sounding's glass ridges: only there, placed after every older node, a
 fin broken gives sounding glass to the store), `node tools/playtest-tides.mjs` (Lignin Tides' reefs on its pool rims, the same checks, tidal lignin), `node tools/playtest-loom.mjs` (the Mycelial Loom waits for the Nous Chip and the Biolab; its memories on the journal's HERE page; Sillbrook and Sporeveil load), `node tools/playtest-brine.mjs` (Saltveil, Brinehollow and Verrin load, Verrin's fixed light, their materials), `node tools/playtest-transit.mjs` (the Transit Lens waits for the Observatory and the Nous Chip; a transit in the archive and WORLDS WAITING on the journal's HERE page, first find only, never a made world's star; Lanternmere and Saltglint load), `node tools/playtest-reefs.mjs` (Lanternreef, Hollowsong and Mirrorfen load, by the clock, reefglass, hollowstone, mirrorglass), `node tools/playtest-sunsilt.mjs` (Sunsilt and Hushfen both on GLIESE 915, silthaze), `node tools/playtest-chimewater.mjs` (Cinderwake and Stillwater on GLIESE 2021, Chimewater on GLIESE 1012, ashglass, chimeglass), `node tools/playtest-wayhollow.mjs` (the Wayhollow, the Orrery and the Lightkeep wait for what they need; a road charted once between two Wayhollows; the Orrery's years and crossings, ON TIME; kept light pressed to its hold and spent for cells), `node tools/playtest-dimfall.mjs` (Dimfall and Thawmere load, Dimfall's fixed dusk, Thawmere's clock, aurite and vantaglass), `node tools/playtest-tidewhisper.mjs` (the Tidewhisper and the Lightbed wait for what they need; a pulse from the nearest dish a day after its light, never from before both stood; lignin grown away and live; Stillwater loads), `node tools/playtest-almanac.mjs` (the Flare Almanac and the Tether Beacon wait for what they need; a restless star
 costs a cell more, a tether a third, and fills the cells; the almanac through the Watchglass; the lens's temper;
-Rootmere loads), `node tools/playtest-relay.mjs` (the Relay Cairn and the Seedarc wait for what they need; a letter hops along a chain of cairns, a broken chain gives the light's time back; seed aboard only where a Seedarc stands; Hushfen loads), `node tools/playtest-network.mjs` (the Cem Mind and the Watchglass wait for the Nous Chip; a letter at once between two Cem Minds; a far watch arrives after its light, never one from before both stood; THROUGH THE WATCHGLASS in the journal; Glasswind loads), `node tools/playtest-sunlattice.mjs` (the Sunlattice waits for the Nous Chip; a warren panel only where one stands, salt and quartz, no Ember, counted as a lamp; Brightwater and Lanternfen load), `node tools/playtest-lookout.mjs` (a lookout begun by a day takes a lot on load and keeps it, its sign: the world's
-star, then the star watched and the watcher, no lens), `node tools/playtest-watch.mjs` (no lens without a watch, a copy's watch lights it and names it, it goes
+Rootmere loads), `node tools/playtest-relay.mjs` (the Relay Cairn and the Seedarc wait for what they need; a letter hops along a chain of cairns, a broken chain gives the light's time back; seed aboard only where a Seedarc stands; Hushfen loads), `node tools/playtest-network.mjs` (the Cem Mind and the Watchglass wait for the Nous Chip; a letter at once between two Cem Minds; a far watch arrives after its light, never one from before both stood; THROUGH THE WATCHGLASS in the journal; Glasswind loads), `node tools/playtest-sunlattice.mjs` (the Sunlattice waits for the Nous Chip; a warren panel only where one stands, salt and quartz, no Ember, counted as a lamp; Brightwater and Lanternfen load), `node tools/playtest-copycems.mjs` (a bed seeded and designs printed by a day take their places on load and keep them), `node tools/playtest-lookout.mjs` (a lookout begun by a day takes a lot on load and keeps it, its sign: the world's
+star, then the star watched and the watcher, no lens), `node tools/playtest-own.mjs` (outcrops of a world's own material, a design that needs one), `node tools/playtest-goals.mjs` (the goal shown, led to, met, skipped), `node tools/playtest-threats.mjs` (havens calm, creatures hunt, the night ones by night only, a storm in the open and beside a rock), `node tools/playtest-landmarks.mjs` (the five landmarks), `node tools/playtest-watch.mjs` (no lens without a watch, a copy's watch lights it and names it, it goes
 out after, the archive in the journal), `node tools/playtest-universe.mjs` (the ship's cells, the Fusion Still, charted routes on the map, a launch charting its
 route), `node tools/playtest-changes.mjs` (the copies' proposals in the journal in every state, SAY NO, an away proposal told
 on landing), `node tools/playtest-manny.mjs` (iron and hydrogen nodes fill the store, the vault opens from its doorway, a husk built
@@ -587,6 +593,35 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
     pinned Playwright 1.56.1 does not support. Moving on means a newer Playwright (a dependency version change, and a
     newer Chromium for every playtest): say when.
 12. CI flakes (maker 2026-11-12): the three tests' waits were fixed in session 29; say if CI flakes again.
+
+### Session 35 (2026-12-22): seven changes after a playthrough (Steve: "Go ahead and make the suggested changes. One at a time. Then test. Then we move to the next one.")
+- **1, worlds by name:** the star map and its planet list label, list and search hand-made worlds by their own names
+  (`galaxy.ts worldName`, `madeWorlds`), with a MADE filter; their stars never fade.
+- **2, the copies can use the Cems** (`mind.json day.cems`, kit `cems`: each design's price, time and size from
+  `voxel.ts`): the day tools `seed_bed` (from `traits.culture`, which `travel` takes aboard from an awake bed) and
+  `print_design` (paid from the store, by the clock; the game places it on the next load: a lot, a lamp spot, the bed).
+  Each day tells a copy what the Cems can print here and what the store is short of.
+- **3, scrap and settling:** a world without a workbench presses scrap down to 2 iron (`supplies.json press.keepIronNew`,
+  was 10); the minds are told stone buildings and designs take no scrap; a copy stays 5 days where it landed, or until 3
+  buildings stand (`mind.json day.settle`; a flight to fetch the Cems is free); a lone lookout is no finished home.
+- `tools/playtest-copycems.mjs` (new).
+- **6, materials with a use** (`items.json own`, `designs.json from`): hand-made worlds have outcrops of their own
+  material (placed last), and fourteen of the designs after the Nous Chip need some of one world's; the menu says which
+  world makes it. The minds' `gather` takes it (`own`).
+- **7, one goal at a time** (`goals.json`, `goals.ts`, `scenes/planet/Goal.ts`): after the beginning, one real need of
+  a Vessel or the next design, shown bottom left and in the journal (SOMETHING ELSE skips it), led to by the wisp and
+  the star map, rewarded with a growing. Fixed with it: taking the finished Nous Chip locked every later design again
+  (`designs.ts designsKnown`, the function's `printBlock`).
+- **4, danger** (`threats.json`): nineteen worlds have one threat each: creatures that hunt though the world is shy
+  (`bold`), night ones that sleep under the ground by day, or a storm that hurts in the open and not beside a rock
+  (`src/entities/Storm.ts`). Facing it pays in the world's own material. The town is safe; ten worlds are havens; the
+  star map says which is which. The copies are not hurt by any of it.
+- **5, five worlds with a landmark** and one thing you can only do there (`landmarks.json`, `src/entities/Landmark.ts`):
+  Glasswind's Singing Arch (play its tune back: the wind lies down), Mirrorfen's Far Mirror (the Vessels far away and
+  their words), Cinderwake's Ashmaw (20 Ember for 3 of a glass from another world), Lanternfen's Great Moth (follow it
+  lantern to lantern; a small one goes with you on every world), Sunsilt's Dowsing Ring (dig where the hum is
+  quickest). Do these well before giving other worlds one. The minds do not know the threats or landmarks yet.
+- `playtest-talk` checks that Glint faces the player whichever side a slow frame left it on (it failed in CI).
 
 ### Session 34 (2026-12-07): a bare world is work, not a view (Steve: "Go ahead and make those changes")
 - **What was seen:** the copies spread to Chimewater, Lanternreef, Saltglint, Cinder Sounding and Rootmere, but four of

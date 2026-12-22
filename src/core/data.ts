@@ -15,6 +15,8 @@ import suppliesJson from '../data/supplies.json';
 import needsJson from '../data/needs.json';
 import buildingsJson from '../data/buildings.json';
 import mannyJson from '../data/manny.json';
+import threatsJson from '../data/threats.json';
+import landmarksJson from '../data/landmarks.json';
 
 export interface PlanetDef {
   id: string;
@@ -62,9 +64,11 @@ export interface PlanetDef {
   lacks?: string[];
 }
 
-export type SkitterDef = (typeof enemiesJson)['skitter'];
-export type HopperDef = (typeof enemiesJson)['hopper'];
-export type SpitterDef = (typeof enemiesJson)['spitter'];
+/** bold: a world's threat (threats.json), which comes at you on a shy world too; night: it sleeps by day */
+type Threatening = { bold?: boolean; night?: boolean; drops: { ember: number; own?: number } };
+export type SkitterDef = (typeof enemiesJson)['skitter'] & Threatening;
+export type HopperDef = (typeof enemiesJson)['hopper'] & Threatening;
+export type SpitterDef = (typeof enemiesJson)['spitter'] & Threatening;
 export type EnemyDef = SkitterDef | HopperDef | SpitterDef;
 
 export const PALETTE: number[] = paletteJson.colors.map((h) => parseInt(h, 16));
@@ -73,6 +77,14 @@ export const PLAYER = playerJson;
 export const ENEMIES = enemiesJson as unknown as Record<string, EnemyDef>;
 /** Tiles around the town where no creature goes after you (enemies.json townSafe). */
 export const TOWN_SAFE_TILES = (enemiesJson as unknown as { townSafe: number }).townSafe;
+export const THREATS = threatsJson;
+export interface Threat { kind: 'creatures' | 'night' | 'storm'; enemies?: Record<string, number>; name?: string; color?: number }
+/** The one threat of a hand-made world (threats.json), if it has one. */
+export const threatOf = (id: string) => (threatsJson.worlds as Record<string, Threat>)[id] as Threat | undefined;
+export const LANDMARKS = landmarksJson;
+export interface LandmarkDef { kind: 'chimes' | 'mirror' | 'vent' | 'moth' | 'dowse'; say: string; gives: number; perDay: number; notes?: number; everyMs?: number; ember?: number; n?: number; lanterns?: number; farPx?: number[]; digPx?: number; extra?: Record<string, number> }
+/** The landmark of a hand-made world (landmarks.json), if it has one. */
+export const landmarkOf = (id: string) => (landmarksJson.worlds as Record<string, LandmarkDef>)[id] as LandmarkDef | undefined;
 export const ITEMS = itemsJson;
 export const STRUCTURES = structuresJson;
 export const BACKEND = backendJson;
@@ -88,3 +100,11 @@ export const MANNY = mannyJson;
 export type GuardianDef = (typeof beaconJson)['guardian'];
 
 export const hex = (s: string) => parseInt(s, 16);
+
+/** A material in capitals for the menus ("WINDGLASS", "TIDAL LIGNIN"). */
+export const materialName = (m: string) => ((SUPPLIES.signature.names as Record<string, string>)[m] ?? m).toUpperCase();
+/** The hand-made world that makes a material ("GLASSWIND"), or "ANOTHER WORLD". */
+export function madeAt(m: string) {
+  const id = Object.entries(SUPPLIES.signature.byWorld as Record<string, string>).find(([w, x]) => x === m && PLANETS.some((p) => p.id === w))?.[0];
+  return PLANETS.find((p) => p.id === id)?.name ?? 'ANOTHER WORLD';
+}

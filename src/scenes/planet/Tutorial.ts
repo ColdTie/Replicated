@@ -166,7 +166,12 @@ export class Tutorial {
   update(time: number, dt: number) {
     const s = this.s;
     if (this.queued && !s.shot && s.player && this.say(this.queued.which, this.queued.then)) this.queued = undefined;
-    if (s.shot || !s.player || !this.active) { this.hideWisp(); this.showReadout(null); return; }
+    if (s.shot || !s.player || !this.active) {
+      // the beginning is done: the light leads toward the current goal (src/scenes/planet/Goal.ts)
+      if (!s.shot && s.player) this.updateWisp(dt, s.goals.target()); else this.hideWisp();
+      this.showReadout(null);
+      return;
+    }
     const st = this.state!;
     const home = isHome(s.planet.star, s.planet.planetIndex);
     if (time > this.nextCheck) {
@@ -216,7 +221,7 @@ export class Tutorial {
   }
 
   /** The nearest node of any of these materials. */
-  private nearestSource(materials: string[]): Pt | null {
+  nearestSource(materials: string[]): Pt | null {
     const s = this.s, p = s.player;
     let best: Pt | null = null, bd = TUT.wisp.maxPx;
     const consider = (x: number, y: number) => { const d = Math.hypot(x - p.x, y - p.y); if (d < bd) { bd = d; best = { x, y }; } };

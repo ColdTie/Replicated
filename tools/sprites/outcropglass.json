@@ -1,0 +1,93 @@
+{
+ "_doc": "A world's own glass (items.json own: windglass, mirrorglass and the like): leaning panes in the world's accent. Frames: whole, chipped, broken, stubs.",
+ "size": [
+  16,
+  16
+ ],
+ "tinted": true,
+ "legend": {
+  ".": null,
+  "o": 25,
+  "d": "a0",
+  "m": "a1",
+  "l": "a2",
+  "w": 19,
+  "s": 21,
+  "t": 22
+ },
+ "animations": {},
+ "frames": [
+  [
+   "................",
+   "..........o.....",
+   ".........olo....",
+   "....o....olmo...",
+   "...olo..olmmo...",
+   "...olmo.olmdo...",
+   "..olmmo.olmdo...",
+   "..olmdooolmdoo..",
+   "..olmdololmdolo.",
+   ".olmddolmomdolmo",
+   ".olmdoolmomdomdo",
+   ".olmdoolmdodomdo",
+   ".oomdoomddooodo.",
+   "oddooodoodoodddo",
+   ".oddddddddddddo.",
+   "..oooooooooooo.."
+  ],
+  [
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "...oooo.ooooo...",
+   "..olmmo.olmdo...",
+   "..olmdooolmdoo..",
+   "..olmdololmdolo.",
+   ".olmddolmomdolmo",
+   ".olmdoolmomdomdo",
+   ".olmdoolmdodomdo",
+   ".oomdoomddooodo.",
+   "oddooodoodoodddo",
+   ".oddddddddddddo.",
+   "..oooooooooooo.."
+  ],
+  [
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   ".ooooooooooooooo",
+   ".olmdoolmomdomdo",
+   ".olmdoolmdodomdo",
+   ".oomdoomddooodo.",
+   "oddooodoodoodddo",
+   ".oddddddddddddo.",
+   "..oooooooooooo.."
+  ],
+  [
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   "................",
+   ".oooooooooooooo.",
+   "oddooodoodoodddo",
+   ".oddddddddddddo.",
+   "..oooooooooooo.."
+  ]
+ ]
+}

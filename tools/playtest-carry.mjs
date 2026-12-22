@@ -168,7 +168,14 @@ try {
     const s = window.__scene, w = s.warren, n = s.npcs[1];
     w.data.entrance.dug = true;
     w.data.scavenged = Object.fromEntries(s.nodes.filter((o) => o.kind === 'iron').map((o) => [o.index, Date.now()]));
-    w.supplies.iron = P.keepIron + P.iron; w.supplies.scrap = 0;
+    // a new world, no workbench yet: it keeps only keepIronNew, so its first scrap comes from a handful of iron
+    const kept = w.data.items;
+    w.data.items = kept.filter((i) => i.kind !== 'workbench');
+    w.supplies.scrap = 0; w.supplies.iron = P.keepIronNew + P.iron;
+    const fresh = [w.canPress, (w.supplies.iron -= 1, w.canPress)];
+    // with a workbench standing the larger reserve holds
+    w.data.items = [...kept, { id: 'wb-test', kind: 'workbench', room: 'entrance', x: 1, y: 1, by: n.data.id, at: 1 }];
+    w.supplies.iron = P.keepIron + P.iron;
     const tasks = new Set();
     for (let i = 0; i < 60; i++) { const t = w.pickTask(n, 0); if (t) tasks.add(t.task); for (const id of [...w.digging.keys()]) w.digging.delete(id); }
     n.state = 'idle';
@@ -177,9 +184,10 @@ try {
     const after = { iron: w.supplies.iron, scrap: w.supplies.scrap };
     const tasksAfter = new Set();
     for (let i = 0; i < 60; i++) { const t = w.pickTask(n, 0); if (t) tasksAfter.add(t.task); for (const id of [...w.digging.keys()]) w.digging.delete(id); }
-    return { tasks: [...tasks], after, canPress: w.canPress, tasksAfter: [...tasksAfter] };
+    return { fresh, bench: w.hasWorkbench, tasks: [...tasks], after, canPress: w.canPress, tasksAfter: [...tasksAfter] };
   }, P);
   log('press', JSON.stringify(press));
+  if (!press.fresh[0] || press.fresh[1] || !press.bench) fail('a world without a workbench does not press its first scrap from a little iron');
   if (!press.tasks.includes('press')) fail('a copy never chose to press iron into scrap with no ore free');
   if (press.after.iron !== P.keepIron || press.after.scrap !== P.scrap) fail('pressing did not turn iron into scrap');
   if (press.canPress || press.tasksAfter.includes('press')) fail('a copy would press below the iron reserve');

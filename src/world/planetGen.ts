@@ -2,7 +2,7 @@
 // town at the landing site (src/world/town.ts) kept open: no rock, water, ruins, creatures or crystals on it.
 import type { PlanetDef } from '../core/data';
 import { fbm, mulberry32, randInt, type Rng } from '../core/rng';
-import { BEACON, ITEMS, MANNY } from '../core/data';
+import { BEACON, ITEMS, landmarkOf, LANDMARKS, MANNY, threatOf } from '../core/data';
 import { TOWN_TUNING, layoutTown, townMask, type Town } from './town';
 
 export const enum Cell { Void = 0, Floor = 1, Rock = 2, Ruin = 3, Water = 4 }
@@ -33,8 +33,10 @@ export interface PlanetMap {
   nodes: Point[];             // tile coords
   /** Iron ore and hydrogen vents, then salt blooms, quartz and copper ore (items.json), tile coords; their node indexes
    * follow the crystals' (iron and hydrogen first, so older saves keep theirs) */
-  ores: (Point & { kind: 'iron' | 'hydrogen' | 'salt' | 'quartz' | 'copper' | 'soundglass' | 'tidelignin' })[];
-  enemies: { type: string; x: number; y: number }[];
+  ores: (Point & { kind: 'iron' | 'hydrogen' | 'salt' | 'quartz' | 'copper' | 'soundglass' | 'tidelignin' | 'own' })[];
+  enemies: { type: string; x: number; y: number; threat?: boolean }[];
+  /** the world's landmark (landmarks.json), its foot, and the moth's other lanterns */
+  landmark?: Point & { lanterns?: Point[] };
   decor: { frame: number; x: number; y: number }[]; // pixel coords (feet)
   glows: { x: number; y: number; kind: 'door' | 'mushroom' | 'machine' }[];
   /** Big y-sorted props (trees, towers) in pixel coords (feet) */
@@ -389,6 +391,7 @@ export function generatePlanet(def: PlanetDef, seed = def.seed): PlanetMap {
   // each just off the town's lots so the first manny is never far. Own rng and placed last, so nothing else on a
   // world moves and saved crystal damage keeps its indexes (ore nodes are numbered after the crystals).
   const ores: PlanetMap['ores'] = [];
+  let landmark: PlanetMap['landmark'];
   {
     const r5 = mulberry32(seed ^ 0x0fe2);
     const blocked = new Set<number>();
@@ -506,6 +509,63 @@ export function generatePlanet(def: PlanetDef, seed = def.seed): PlanetMap {
         k++;
       }
     }
+    // 16. Outcrops of the world's own material (items.json own): pairs out in the wilds, one within a walk of the town;
+    // a rng of their own and placed last
+    const own = ITEMS.own;
+    if (def.id in own.worlds) {
+      const r9 = mulberry32(seed ^ 0x0a7c);
+      for (let k = 0, attempt = 0; k < own.clusters && attempt < 800 * own.clusters; attempt++) {
+        let x: number, y: number;
+        if (k < own.starters && attempt < 600) {
+          const r = 9 + attempt / 20, a = r9() * Math.PI * 2;
+          x = Math.round(cx + Math.cos(a) * r); y = Math.round(cy + Math.sin(a) * r);
+        } else {
+          x = randInt(r9, 3, w - 6); y = randInt(r9, 3, h - 6);
+          if (Math.hypot(x - cx, y - cy) < 14) continue;
+        }
+        const [sx, sy] = [[2, 0], [2, 1], [1, 2], [-1, 2]][Math.floor(r9() * 4)];
+        const pair = Array.from({ length: own.perCluster }, (_, j) => ({ x: x + j * sx, y: y + j * sy }));
+        if (!pair.every((f) => free(f.x, f.y))) continue;
+        for (const f of pair) ores.push({ ...f, kind: 'own' });
+        k++;
+      }
+    }
+    // 17. The creatures of the world's threat (threats.json), out in the wilds, with a rng of their own and placed last
+    const threat = threatOf(def.id);
+    if (threat?.enemies) {
+      const r10 = mulberry32(seed ^ 0x7e4a);
+      for (const [type, count] of Object.entries(threat.enemies)) {
+        for (let k = 0, attempt = 0; k < count && attempt < 4000; attempt++) {
+          const x = randInt(r10, 3, w - 4), y = randInt(r10, 3, h - 4);
+          if (Math.hypot(x - cx, y - cy) < 16 || !free(x, y) || !townFar(x, y, keep.creatures) || !farFrom(x, y, enemies, 7)) continue;
+          enemies.push({ type, x, y, threat: true }); k++;
+        }
+      }
+    }
+    // 18. The world's landmark (landmarks.json), on open ground out of the town, with a rng of its own and placed last
+    const mark = landmarkOf(def.id);
+    if (mark) {
+      const r11 = mulberry32(seed ^ 0x1a4d), [rw, rh] = LANDMARKS.room, [lo, hi] = LANDMARKS.reach;
+      const roomy = (x: number, y: number, a: number, b: number) => {
+        for (let dy = -b; dy <= b; dy++) for (let dx = -a; dx <= a; dx++) if (!free(x + dx, y + dy) || !townFar(x + dx, y + dy, 4)) return false;
+        return enemies.every((e) => Math.abs(e.x - x) > a + 1 || Math.abs(e.y - y) > b + 1);
+      };
+      // the room it wants, or less where the ground is broken
+      for (let shrink = 0; shrink < 3 && !landmark; shrink++) for (let k = 0; k < 6000 && !landmark; k++) {
+        const x = randInt(r11, 5, w - 6), y = randInt(r11, 5, h - 6), d = Math.hypot(x - cx, y - cy);
+        if (d < lo || d > hi || !roomy(x, y, (rw - 1) / 2 - (shrink > 1 ? 1 : 0), Math.max(1, (rh - 1) / 2 - shrink))) continue;
+        landmark = { x, y };
+      }
+      if (landmark && mark.lanterns) {
+        const spots: Point[] = [];
+        for (let k = 0; spots.length < mark.lanterns - 1 && k < 9000; k++) {
+          const last = spots[spots.length - 1] ?? landmark, a = r11() * Math.PI * 2, d = 9 + r11() * 7;
+          const x = Math.round(last.x + Math.cos(a) * d), y = Math.round(last.y + Math.sin(a) * d);
+          if (roomy(x, y, 1, 1) && farFrom(x, y, [landmark, ...spots], 8)) spots.push({ x, y });
+        }
+        landmark.lanterns = spots;
+      }
+    }
     // grass and pebbles under a node give way to it
     const oreAt = new Set(ores.map((o) => idx(o.x, o.y)));
     for (let i = decor.length - 1; i >= 0; i--) if (oreAt.has(idx(Math.floor(decor[i].x / 16), Math.floor((decor[i].y - 1) / 16)))) decor.splice(i, 1);
@@ -519,5 +579,5 @@ export function generatePlanet(def: PlanetDef, seed = def.seed): PlanetMap {
     pad: { x: c.x + 46, y: c.y + 12 },
     dock: { x: c.x + MANNY.dock[0], y: c.y + MANNY.dock[1] },
   };
-  return { w, h, cells, ground, walls, spawn: { x: cx, y: cy }, nodes, ores, enemies, decor, glows, props, blockers, base, beacon, town, townMask: tmask };
+  return { w, h, cells, ground, walls, spawn: { x: cx, y: cy }, nodes, ores, landmark, enemies, decor, glows, props, blockers, base, beacon, town, townMask: tmask };
 }

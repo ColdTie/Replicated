@@ -177,6 +177,12 @@ export function planetFor(starId: string, planetIndex: number): PlanetDef | unde
   return def;
 }
 
+/** The hand-made worlds of a star (planets.json), in orbit order. */
+export const madeWorlds = (starId: string) => PLANETS.filter((p) => p.star === starId).sort((a, b) => (a.planetIndex ?? 0) - (b.planetIndex ?? 0));
+/** What a planet is called: a hand-made world by its own name (SILLBROOK), any other by its star and letter. */
+export const worldName = (sp: { star: string; index: number; name: string }) =>
+  madeWorlds(sp.star).find((p) => p.planetIndex === sp.index)?.name ?? sp.name;
+
 /** The planet a ship lands on at a star when none was chosen: a fixed world (Earth at Sol, the homeworld at LHS 1140), else the first planet. */
 export function defaultPlanetIndex(starId: string) {
   return PLANETS.find((p) => p.star === starId)?.planetIndex ?? TRAVEL.landedPlanetIndex;
