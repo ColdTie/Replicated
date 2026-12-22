@@ -11,7 +11,7 @@
 // planet_states.data.buildings; blueprints share the warren's shape so a building can get an interior later.
 import Phaser from 'phaser';
 import { sound } from '../audio/Sound';
-import { BUILDINGS, PALETTE, SUPPLIES } from '../core/data';
+import { BUILDINGS, madeAt, materialName, PALETTE, SUPPLIES } from '../core/data';
 import { blueprintModel, CAT, designModel, designNeeds, designOpen, designPrintMs, paintTexture, worldView } from '../core/designs';
 import BIO from '../data/bioworks.json';
 import { session } from '../core/session';
@@ -288,6 +288,7 @@ export class Buildings {
   whyNot(id: string): string | null {
     const m = designModel(id);
     if (!m) return 'UNKNOWN DESIGN';
+    const def = m.def;
     const built = new Set(this.designsBuilt().keys());
     if (!designOpen(id, built)) return `NEEDS ${designNeeds(id, built).join(' AND ')}`;
     if (!this.scene.bioworks?.awake) return 'THE CEMS ARE ASLEEP';
@@ -295,7 +296,7 @@ export class Buildings {
     const place = m.def.place;
     if (place === 'bed' ? !this.bedSpot() : place === 'post' ? !this.freePost() : this.printLot() < 0) return place === 'bed' ? 'NO ROOM ON THE BED' : 'NO ROOM IN THE TOWN';
     const short = Object.entries(m.cost).find(([k, n]) => (k === 'ember' ? this.scene.embers : Math.floor(this.scene.supplies[k] ?? 0)) < n);
-    if (short) return `NEED MORE ${short[0].toUpperCase()}`;
+    if (short) return `NEED MORE ${materialName(short[0])}${def.from?.[short[0]] ? `: ${madeAt(short[0])} MAKES IT` : ''}`;
     return null;
   }
 

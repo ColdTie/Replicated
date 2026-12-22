@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { anim, tex } from '../core/assets';
-import { BEACON, ITEMS, PALETTE } from '../core/data';
+import { BEACON, ITEMS, PALETTE, SUPPLIES } from '../core/data';
 import type { Light } from '../fx/Lighting';
 import type { PlanetScene } from '../scenes/PlanetScene';
 import { flashWhite } from './Player';
@@ -8,8 +8,8 @@ import { flashWhite } from './Player';
 const EMBER = ITEMS.ember;
 
 /** What a node gives: an Ember crystal, iron ore, a hydrogen vent, a salt bloom, quartz, copper ore, a fin of a glass
- *  ridge (sounding glass, Cinder Sounding) or a lignin reef (tidal lignin, Lignin Tides) (items.json). */
-export type NodeKind = 'ember' | 'iron' | 'hydrogen' | 'salt' | 'quartz' | 'copper' | 'soundglass' | 'tidelignin';
+ *  ridge (sounding glass, Cinder Sounding) or a lignin reef (tidal lignin, Lignin Tides), or an outcrop of a hand-made world's own material (own) (items.json). */
+export type NodeKind = 'ember' | 'iron' | 'hydrogen' | 'salt' | 'quartz' | 'copper' | 'soundglass' | 'tidelignin' | 'own';
 /** The kinds that go into the world's store (all but Ember, which has its own pool). */
 export type StoreKind = Exclude<NodeKind, 'ember'>;
 type NodeDef = { hits: number; perHit: number; onBreak: number; glow: number; spark: [number, number]; sprite: string; tinted: boolean };
@@ -21,8 +21,14 @@ const fromItems = (k: StoreKind): NodeDef => {
 export const NODE: Record<NodeKind, NodeDef> = {
   ember: { hits: EMBER.nodeHits, perHit: EMBER.nodeDropsPerHit, onBreak: EMBER.nodeDropsOnBreak, glow: PALETTE[9], spark: [PALETTE[10], PALETTE[11]], sprite: EMBER.nodeSprite, tinted: true },
   iron: fromItems('iron'), hydrogen: fromItems('hydrogen'), salt: fromItems('salt'), quartz: fromItems('quartz'), copper: fromItems('copper'),
-  soundglass: fromItems('soundglass'), tidelignin: fromItems('tidelignin'),
+  soundglass: fromItems('soundglass'), tidelignin: fromItems('tidelignin'), own: { ...fromItems('own'), tinted: true },
 };
+/** The world's own material in the store's terms: its icon, its color, the look of its outcrops. */
+export function ownLook(scene: PlanetScene) {
+  const m = (SUPPLIES.materials as Record<string, { icon: number; color: number }>)[scene.trade.own];
+  const look = (ITEMS.own.worlds as Record<string, string>)[scene.planet.id] ?? 'glass';
+  return { sprite: `outcrop${look}`, icon: m.icon, glow: PALETTE[m.color], spark: [PALETTE[19], PALETTE[m.color]] as [number, number] };
+}
 /** Hard ones (metal and stone) shine less and glint now and then; salt and quartz glint and sparkle. */
 const HARD: NodeKind[] = ['iron', 'copper', 'salt', 'quartz'];
 
@@ -43,7 +49,7 @@ export class CrystalNode {
 
   constructor(private scene: PlanetScene, readonly x: number, readonly y: number, readonly index: number, startHits = 0, readonly kind: NodeKind = 'ember', key?: string) {
     this.key = key ?? String(index);
-    const d = this.def = NODE[kind];
+    const d = this.def = kind === 'own' ? { ...NODE.own, ...ownLook(scene) } : NODE[kind];
     this.zone = scene.add.zone(x, y - 2, 12, 7);
     scene.physics.add.existing(this.zone, true);
     this.sprite = scene.add.sprite(x, y + 2, d.tinted ? tex(d.sprite, scene.planet.id) : d.sprite, 0).setOrigin(0.5, 1).setDepth(100 + y);
@@ -154,9 +160,10 @@ export class Shard {
     this.vz = 70 + Math.random() * 40;
     if (kind === 'hydrogen') { this.gravity = 60; this.vz = 30 + Math.random() * 20; }
     const key = kind === 'ember' ? 'shard' : ITEMS[kind].sprite;
-    const color = NODE[kind].glow;
-    this.sprite = scene.add.sprite(x, y, key).setOrigin(0.5, 0.5);
-    this.sprite.play({ key: anim(key, 'twinkle'), startFrame: Math.floor(Math.random() * 3) });
+    const own = kind === 'own' ? ownLook(scene) : null;
+    const color = own?.glow ?? NODE[kind].glow;
+    this.sprite = scene.add.sprite(x, y, key, own?.icon).setOrigin(0.5, 0.5);
+    if (!own) this.sprite.play({ key: anim(key, 'twinkle'), startFrame: Math.floor(Math.random() * 3) });
     this.glow = scene.add.image(x, y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(color).setAlpha(kind === 'iron' || kind === 'copper' ? 0.15 : 0.3).setScale(0.35).setDepth(6100);
     // chromatic-split ghosts, only shown during the glitch right before pickup
     this.ghosts = kind === 'ember' ? [0xff3060, 0x30f0ff].map((c) => scene.add.image(x, y, 'shard').setTintFill(c).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setDepth(6140)) : [];

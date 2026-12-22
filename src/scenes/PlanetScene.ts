@@ -27,7 +27,7 @@ import { inManny, vesselAway, vesselHere } from '../core/mannies';
 import { demoWarren } from '../world/warren';
 import { planetAt } from '../world/system';
 import { Player, squash } from '../entities/Player';
-import { CrystalNode, NODE, Shard, Spark, type NodeKind } from '../entities/Resources';
+import { CrystalNode, NODE, ownLook, Shard, Spark, type NodeKind } from '../entities/Resources';
 import { Skitter } from '../entities/Skitter';
 import { Spitter, Spore } from '../entities/Spitter';
 import { Butterflies, Flock, Grazer } from '../entities/Wildlife';
@@ -1646,9 +1646,10 @@ export class PlanetScene extends Phaser.Scene {
     if (kind !== 'ember') {
       // iron, hydrogen, salt, quartz and copper go into this world's store (husks and the Cems' designs are made of them)
       sound.pickup(kind);
-      this.warren.add(kind, 1);
-      this.fx.sparks(x, y - 4, NODE[kind].spark[0], 5);
-      this.fx.floatIcon(this.player.x, this.player.y - 22, ITEMS[kind].sprite);
+      const own = kind === 'own' ? ownLook(this) : null;
+      this.warren.add(own ? this.trade.own : kind, 1);
+      this.fx.sparks(x, y - 4, own?.glow ?? NODE[kind].spark[0], 5);
+      this.fx.floatIcon(this.player.x, this.player.y - 22, ITEMS[kind].sprite, own?.icon);
       return;
     }
     this.embers++;

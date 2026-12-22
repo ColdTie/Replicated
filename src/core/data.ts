@@ -88,3 +88,11 @@ export const MANNY = mannyJson;
 export type GuardianDef = (typeof beaconJson)['guardian'];
 
 export const hex = (s: string) => parseInt(s, 16);
+
+/** A material in capitals for the menus ("WINDGLASS", "TIDAL LIGNIN"). */
+export const materialName = (m: string) => ((SUPPLIES.signature.names as Record<string, string>)[m] ?? m).toUpperCase();
+/** The hand-made world that makes a material ("GLASSWIND"), or "ANOTHER WORLD". */
+export function madeAt(m: string) {
+  const id = Object.entries(SUPPLIES.signature.byWorld as Record<string, string>).find(([w, x]) => x === m && PLANETS.some((p) => p.id === w))?.[0];
+  return PLANETS.find((p) => p.id === id)?.name ?? 'ANOTHER WORLD';
+}

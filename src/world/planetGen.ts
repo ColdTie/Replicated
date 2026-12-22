@@ -33,7 +33,7 @@ export interface PlanetMap {
   nodes: Point[];             // tile coords
   /** Iron ore and hydrogen vents, then salt blooms, quartz and copper ore (items.json), tile coords; their node indexes
    * follow the crystals' (iron and hydrogen first, so older saves keep theirs) */
-  ores: (Point & { kind: 'iron' | 'hydrogen' | 'salt' | 'quartz' | 'copper' | 'soundglass' | 'tidelignin' })[];
+  ores: (Point & { kind: 'iron' | 'hydrogen' | 'salt' | 'quartz' | 'copper' | 'soundglass' | 'tidelignin' | 'own' })[];
   enemies: { type: string; x: number; y: number }[];
   decor: { frame: number; x: number; y: number }[]; // pixel coords (feet)
   glows: { x: number; y: number; kind: 'door' | 'mushroom' | 'machine' }[];
@@ -503,6 +503,27 @@ export function generatePlanet(def: PlanetDef, seed = def.seed): PlanetMap {
         const shelves = Array.from({ length: reef.perReef }, (_, j) => ({ x: x + j * sx, y: y + j * sy }));
         if (!shelves.every((f) => rim(f.x, f.y))) continue;
         for (const f of shelves) ores.push({ ...f, kind: 'tidelignin' });
+        k++;
+      }
+    }
+    // 16. Outcrops of the world's own material (items.json own): pairs out in the wilds, one within a walk of the town;
+    // a rng of their own and placed last
+    const own = ITEMS.own;
+    if (def.id in own.worlds) {
+      const r9 = mulberry32(seed ^ 0x0a7c);
+      for (let k = 0, attempt = 0; k < own.clusters && attempt < 800 * own.clusters; attempt++) {
+        let x: number, y: number;
+        if (k < own.starters && attempt < 600) {
+          const r = 9 + attempt / 20, a = r9() * Math.PI * 2;
+          x = Math.round(cx + Math.cos(a) * r); y = Math.round(cy + Math.sin(a) * r);
+        } else {
+          x = randInt(r9, 3, w - 6); y = randInt(r9, 3, h - 6);
+          if (Math.hypot(x - cx, y - cy) < 14) continue;
+        }
+        const [sx, sy] = [[2, 0], [2, 1], [1, 2], [-1, 2]][Math.floor(r9() * 4)];
+        const pair = Array.from({ length: own.perCluster }, (_, j) => ({ x: x + j * sx, y: y + j * sy }));
+        if (!pair.every((f) => free(f.x, f.y))) continue;
+        for (const f of pair) ores.push({ ...f, kind: 'own' });
         k++;
       }
     }

@@ -86,6 +86,9 @@ const out = {
         w: Math.ceil(m.w / 4), h: Math.max(1, Math.round(footprintDepthPx(m, DESIGNS.view.pitch, DESIGNS.view.ppv) / 8)) };
     }),
   },
+  // each hand-made world's own material, by 'star:planet' (a day's gather own), and its name in words
+  own: Object.fromEntries((PLANETS.planets ?? PLANETS).filter((p) => p.star && SUPPLIES.signature.byWorld[p.id]).map((p) => [`${p.star}:${p.planetIndex}`, SUPPLIES.signature.byWorld[p.id]])),
+  ownNames: SUPPLIES.signature.names,
   // what a world lacks (planets.json lacks), by 'star:planet': a day's gather cannot find it there
   // what a world gives a day's gather beyond the usual (planets.json gathers: Rootmere's soil), by 'star:planet'
   gathers: Object.fromEntries((PLANETS.planets ?? PLANETS).filter((p) => p.gathers?.length && p.star).map((p) => [`${p.star}:${p.planetIndex}`, p.gathers])),

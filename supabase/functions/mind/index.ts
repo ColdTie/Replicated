@@ -190,6 +190,10 @@ function tripCost(from: string, to: string, ly: number, charted: boolean, net: N
   return (t.includes(from) || t.includes(to) ? Math.ceil(base * TETHER.costShare) : base) + (almanacOf(net)[to]?.temper === "restless" ? ALMANAC.extraCells : 0);
 }
 /** What a day's gather finds beyond the usual on a world (planets.json gathers: Rootmere's soil). */
+/** The material only a hand-made world makes, by 'star:planet' (supplies.json signature). */
+const OWN = KIT.own as Record<string, string>, OWN_NAMES = KIT.ownNames as Record<string, string>;
+/** Where a material comes from, for the words of a price ("windglass, from Glasswind"). */
+const madeAt = (m: string) => { const at = Object.entries(OWN).find(([, x]) => x === m)?.[0]; return UNIVERSE.worlds.find(([, s, pi]) => `${s}:${pi}` === at)?.[0]; };
 const GATHERS = KIT.gathers as Record<string, string[]>;
 const EXTRA_GATHER = DAY.gather.extra as string[];
 function relayHops(from: string, to: string, relay: string[]): number | null {
@@ -263,6 +267,8 @@ function cemsOf(d: Record<string, unknown>, star: string, planet: number) {
 interface DesignKit { id: string; name: string; needs: string[]; gives: string; about: string; place: string; cost: Record<string, number>; ms: number; w: number; h: number }
 const CEMS = KIT.cems as unknown as { designs: DesignKit[]; seed: Record<string, number>; maxPrints: number; nurseryCut: number };
 const DC = DAY.cems;
+/** what a day gathers on most worlds: its price needs no word on where it comes from */
+const GENERAL = [...DAY.gather.materials, "seed", "soil"];
 const priceWords = (cost: Record<string, number>) => Object.entries(cost).map(([m, n]) => `${n} ${m}`).join(", ");
 /** The cultures a ship carries (traits.culture): Cems taken aboard on leaving a world whose bed is awake. */
 interface Culture { from: string; at: number; strain?: string }
@@ -276,7 +282,8 @@ function printBlock(p: AwayPlanet, def: DesignKit): string {
   if (blds.filter((b) => !b.vetoed && b.design !== DRIFT_KIT.chip && b.design !== "lantern").length >= DC.maxBuildings && def.place === "lot") return "the town has no room for another";
   if (blds.filter((b) => b.design && !b.vetoed && !standsDone(b)).length >= CEMS.maxPrints) return `the Cems are busy with ${CEMS.maxPrints} prints; they finish within minutes`;
   const short = shortage(p, def.cost);
-  return short.length ? `the store needs ${short.join(", ")}` : "";
+  const far = Object.keys(def.cost).filter((m) => (p.supplies[m] ?? 0) < def.cost[m] && madeAt(m) && !GENERAL.includes(m)).map((m) => `${OWN_NAMES[m] ?? m} is made on ${madeAt(m)} and comes in a ship's hold`);
+  return short.length ? `the store needs ${short.join(", ")}${far.length ? `; ${far.join(", ")}` : ""}` : "";
 }
 
 /** What a day of life is told of the Cems on its world: what they can print now, or how a bed comes here. */
@@ -742,7 +749,7 @@ const dayTools: Anthropic.Beta.BetaTool[] = [
     description: "Spend a while gathering one material from your world into the shared store: crystals for Ember, ore for iron, vents for hydrogen, salt blooms, quartz, copper, or stone off the rock; soil only where a world makes it (Rootmere's meadows). A few each time, a few times a day; a world never gives what it lacks.",
     input_schema: {
       type: "object", additionalProperties: false, required: ["material"],
-      properties: { material: { type: "string", enum: [...DAY.gather.materials, ...DAY.gather.extra] } },
+      properties: { material: { type: "string", enum: [...DAY.gather.materials, ...DAY.gather.extra, "own"], description: "own: the one material only your world makes (the Cems' later designs on other worlds need it)." } },
     },
   },
   {
@@ -1227,6 +1234,11 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
       }
       // the Cems (Steve 2026-12-22): what they can print here now, or how their bed comes to this world
       if (live) lines.push(cemsWords(live, rep, context.network ?? []));
+      const ours = OWN[`${rep.star_id}:${rep.planet_index}`];
+      if (ours && live) {
+        const uses = CEMS.designs.filter((x) => x.cost[ours]).map((x) => x.name);
+        lines.push(`Only this world makes ${OWN_NAMES[ours] ?? ours} (the store holds ${Math.floor(live.supplies[ours] ?? 0)}; gather own brings more).${uses.length ? ` The Cems need it for: ${uses.join(", ")}.` : ""}`);
+      }
       // Vigil's wish: the ridge lookout on the high ground
       {
         const LK = DAY.lookout, lk = lookoutOf(d);
@@ -1532,11 +1544,12 @@ async function wakeCopy(sb: SupabaseClient, rep: Replicant, context: Context, li
               }
             } else if (u.name === "gather") {
               const extra = [...(GATHERS[`${rep.star_id}:${rep.planet_index}`] ?? []), ...(live && designStands(live.data.buildings as Bld[], "lightbed") ? ["lignin"] : [])];
-              const material = oneOf(input.material, [...DAY.gather.materials, ...EXTRA_GATHER], "");
-              const lacks = [...(LACKS[`${rep.star_id}:${rep.planet_index}`] ?? []), ...EXTRA_GATHER.filter((m) => !extra.includes(m))];
+              const mine = OWN[`${rep.star_id}:${rep.planet_index}`];
+              const material = input.material === "own" && mine ? mine : oneOf(input.material, [...DAY.gather.materials, ...EXTRA_GATHER], "");
+              const lacks = [...(LACKS[`${rep.star_id}:${rep.planet_index}`] ?? []), ...EXTRA_GATHER.filter((m) => !extra.includes(m) && m !== mine)];
               if (!live || !context.day) out = "There is no time to gather now.";
               else if (flown) out = "You have already left this world.";
-              else if (!material) out = `Gather one of: ${DAY.gather.materials.join(", ")}.`;
+              else if (!material) out = input.material === "own" ? "This world has no material that is only its own." : `Gather one of: ${DAY.gather.materials.join(", ")}.`;
               else if (lacks.includes(material)) out = material === "lignin" ? "There is no lignin to gather here; it grows only where a Lightbed stands." : EXTRA_GATHER.includes(material) ? `There is no ${material} to gather here; it comes from digging the warren, or from a world that makes it.` : `There is no ${material} on this world; it must be brought from another.`;
               else if (gathered >= DAY.gather.gatherTurns) out = "You have gathered enough for one day.";
               else {
