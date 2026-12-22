@@ -76,7 +76,7 @@ The beginning teaches the game as it goes (Steve, 2026-10-27).
 | Wake or hold | When a copy is made, its maker chooses: bring it to life now, or hold it asleep until a real player takes possession of it. Being copied and handed over by an existing player is the only way to join the game. |
 | Vessel numbers | Dropped (Steve, 2026-10-29): Vessels are not numbered. A Vessel can still be made long before it wakes: the moment it is awakened as a new Vessel of the Metanoia, it is celebrated. |
 | The memory | A new player does not play the beginning: it is a memory. Thales' words, his printer, the trip to Gliese 12 b, the Cems and the first designs are remembered, and then the Vessel wakes up wherever its maker made its body, where its maker is. |
-| Joining | A Vessel is handed over with a link from its maker. The new player opens it and signs in with their own email, and from then on that Vessel of the Metanoia is theirs (Steve, 2026-10-29; the four letters and numbers were dropped). |
+| Joining | A Vessel is made and held asleep. Whoever opens the family link can pick it, wake in it and name it; anyone in the family can play as anyone else, with no emails or passwords for now (Steve, 2026-12-22; before: a link from its maker and the new player's own email, 2026-10-29). |
 | Names | A Vessel can easily change its name. |
 | One Metanoia | Everyone shares one galaxy, and everyone can see each other. |
 | Husks | Empty Vessels the player builds and controls directly. They are stored underground and picked from a menu. |

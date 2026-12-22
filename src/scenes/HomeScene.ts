@@ -1,22 +1,20 @@
-// The title and the way in: a player signs in once per device (an emailed link, or a password) and goes straight to its
-// own Vessel. ?join=<code> is an invite link (docs/plan-metanoia.md step 2): it shows the Vessel held asleep for whoever
-// opens it. ?local plays from this device's storage without signing in, with a card per profile.
+// The title and the way in: a card for every player and for every Vessel held asleep; anyone here can pick any of them.
+// A device gets in once by the family link (?family=<code>, migration 0021) or by Steve's email and password.
+// ?local plays from this device's storage without signing in.
 import Phaser from 'phaser';
-import { anim, featureTex } from '../core/assets';
+import { anim } from '../core/assets';
 import { PALETTE, PLAYER } from '../core/data';
 import { session } from '../core/session';
 import { copyName } from '../core/drift';
 import HOMEWORLD from '../data/homeworld.json';
 import { makeSky, makeStars } from '../fx/textures';
 import { bodyFor } from '../core/body';
-import { CloudStore, LocalStore, currentSession, peekInvite, redeemInvite, sendSignInLink, signIn, signOut, type GameStore, type InvitePeek, type Profile, type ReplicantSave } from '../net/store';
+import { CloudStore, LocalStore, currentSession, joinFamily, signIn, signOut, type GameStore, type Profile, type ReplicantSave, type ReplicantSummary } from '../net/store';
 import { el, openOverlay, overlayBusy } from '../ui/overlay';
 
 const CARD_W = 76, CARD_H = 100;
 /** the first player's name until it names itself at its first wake: the tenth Vessel, made by Thales himself */
 const FIRST_COPY = copyName(HOMEWORLD.thales.name, HOMEWORLD.playerNumber - 1).toUpperCase();
-
-const CLOSED = 'It was used already, or taken back. Ask the player who sent it for a new one.';
 
 export class HomeScene extends Phaser.Scene {
   private cards: Phaser.GameObjects.Container[] = [];
@@ -56,22 +54,17 @@ export class HomeScene extends Phaser.Scene {
         const p = (await store.listProfiles())[0] ?? await store.createProfile({ name: 'STEVE', kid_mode: false, feature_color: 10, sort: 0 });
         return this.play(store, p);
       }
-      const code = params.get('join');
-      if (code) {
-        const peek = await store.peekInvite(code);
-        if (!peek.open) return this.say('THIS LINK IS CLOSED', CLOSED, 'CONTINUE', () => { this.forgetLink(); void this.showProfiles(store); });
-        return this.showJoin(peek, async () => { const p = await store.redeemInvite(code); this.forgetLink(); await this.play(store, p); });
-      }
       return this.showProfiles(store);
     }
     this.status.setText('CONNECTING...');
-    // an emailed link that ran out comes back with the reason in the address
-    const mailError = new URLSearchParams(location.hash.slice(1)).get('error_description') ?? '';
-    const code = params.get('join');
+    const code = params.get('family');
     try {
-      const signedIn = !!(await currentSession());
-      if (code) return await this.join(code, signedIn, mailError);
-      if (!signedIn) return this.showSignIn(mailError);
+      if (code) {
+        const ok = await joinFamily(code);
+        // the address no longer carries the secret: this device remembers it
+        history.replaceState(null, '', location.pathname);
+        if (!ok) return this.say('THIS LINK IS OLD', 'Ask your family for the new one.', 'CONTINUE', () => location.reload());
+      } else if (!(await currentSession())) return this.showSignIn();
       await this.openCloud();
     } catch (e) {
       console.warn(e);
@@ -83,37 +76,9 @@ export class HomeScene extends Phaser.Scene {
   private async openCloud() {
     this.status.setText('CONNECTING...');
     const store = await CloudStore.open();
-    const mine = store && (await store.listProfiles())[0];
-    if (store && mine) return this.play(store, mine);
+    if (store) return this.showProfiles(store);
     this.status.setText('');
-    this.say('NO VESSEL YET', 'You join by being handed a Vessel. Ask a player to send you a link, then open it on this device.', 'SIGN OUT', async () => { await signOut(); location.reload(); });
-  }
-
-  /** An invite link: signed in, the Vessel is taken at once; else the landing shows it and asks for an email. */
-  private async join(code: string, signedIn: boolean, mailError: string) {
-    if (signedIn) {
-      try { await redeemInvite(code); } catch (e) {
-        const why = (e as Error).message ?? '';
-        if (!/already has a Vessel|invite closed/.test(why)) throw e;
-        this.status.setText('');
-        const has = /already/.test(why);
-        return this.say(has ? 'YOU HAVE A VESSEL' : 'THIS LINK IS CLOSED', has ? 'One person, one Vessel. This link is still open for someone else.' : CLOSED, 'CONTINUE', () => { this.forgetLink(); void this.openCloud().catch(() => this.status.setText('COULD NOT LOAD - CHECK CONNECTION')); });
-      }
-      this.forgetLink();
-      return this.openCloud();
-    }
-    const peek = await peekInvite(code);
-    this.status.setText('');
-    if (!peek.open) return this.say('THIS LINK IS CLOSED', CLOSED, 'SIGN IN', () => { this.forgetLink(); this.showSignIn(); });
-    this.showJoin(peek, null, code, mailError);
-  }
-
-  /** The address no longer names the invite: a reload plays on. */
-  private forgetLink() {
-    const q = new URLSearchParams(location.search);
-    q.delete('join');
-    const rest = q.toString().replace(/=(?=&|$)/g, '');
-    history.replaceState(null, '', `${location.pathname}${rest ? `?${rest}` : ''}`);
+    this.say('OPEN THE FAMILY LINK', 'This device is not in the family yet. Ask for the link and open it here.', 'SIGN OUT', async () => { await signOut(); location.reload(); });
   }
 
   private say(title: string, text: string, button: string, then: () => void) {
@@ -124,129 +89,92 @@ export class HomeScene extends Phaser.Scene {
     });
   }
 
-  /**
-   * The landing of an invite: the Vessel asleep, dimmed, and who made it. On this device's storage WAKE takes it
-   * (`take`); else an email is asked for and a sign-in link sent, which comes back here signed in.
-   */
-  private showJoin(peek: InvitePeek, take: (() => Promise<void>) | null, code = '', mailError = '') {
-    const { width: w, height: h } = this.scale;
-    const { key } = bodyFor(this, { model: peek.model ?? PLAYER.model, traits: peek.traits ?? {} } as ReplicantSave);
-    const body = this.add.sprite(w / 2 - 150, h / 2 + 44, key).setOrigin(0.5, 1).setScale(4).setTint(0x6a7096);
-    body.play(anim(key, 'idle'));
-    this.tweens.add({ targets: body, alpha: { from: 0.65, to: 1 }, duration: 1900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    openOverlay((form, close) => {
-      form.parentElement!.classList.add('side');
-      form.append(el('h2', {}, 'A VESSEL WAITS'), el('p', {}, `${peek.maker ?? 'A Vessel'} made this body and holds it asleep for you.`));
-      if (take) {
-        const go = el('button', { type: 'submit' }, 'WAKE') as HTMLButtonElement;
-        form.append(go);
-        go.onclick = () => { go.disabled = true; body.destroy(); close(); void take(); };
-        return;
-      }
-      this.emailForm(form, 'Give your email. A sign-in link comes to you there; open it and you wake.', code, mailError);
-    });
-  }
-
-  /** An email field and SEND LINK (no password). */
-  private emailForm(form: HTMLFormElement, words: string, code: string | undefined, first = '') {
-    const email = el('input', { type: 'email', placeholder: 'your email', autocomplete: 'email', required: true }) as HTMLInputElement;
-    const msg = el('div', { className: 'msg' }, first ? `${first}. Ask for a new one here.` : '');
-    const go = el('button', { type: 'submit' }, 'SEND LINK') as HTMLButtonElement;
-    form.append(el('p', {}, words), email, msg, go);
-    go.onclick = async () => {
-      if (!email.reportValidity()) return;
-      go.disabled = true; msg.textContent = '';
-      try {
-        await sendSignInLink(email.value.trim(), code);
-        msg.textContent = 'Sent. Open the link in that email to come in. You can close this page.';
-        window.setTimeout(() => { go.disabled = false; go.textContent = 'SEND AGAIN'; }, 60_000);
-      } catch (e) {
-        go.disabled = false;
-        const why = (e as Error).message ?? String(e);
-        msg.textContent = /signups not allowed/i.test(why) ? 'No Vessel wakes to that email yet. You join by a link from a player.'
-          : /not authorized/i.test(why) ? 'The game cannot send mail to that address yet. Tell the player who sent you the link.'
-          : /rate limit|security purposes/i.test(why) ? 'Too many links were sent just now. Try again in a while.' : why;
-      }
-    };
-    return email;
-  }
-
-  private showSignIn(mailError = '') {
+  private showSignIn() {
     this.status.setText('');
     openOverlay((form, close) => {
-      form.append(el('h2', {}, 'SIGN IN'));
-      const email = this.emailForm(form, 'A sign-in link comes to your email.', undefined, mailError);
-      const pass = el('input', { type: 'password', placeholder: 'password', autocomplete: 'current-password' }) as HTMLInputElement;
+      const email = el('input', { type: 'email', placeholder: 'email', autocomplete: 'email', required: true }) as HTMLInputElement;
+      const pass = el('input', { type: 'password', placeholder: 'password', autocomplete: 'current-password', required: true }) as HTMLInputElement;
       const msg = el('div', { className: 'msg' });
-      const go = el('button', { type: 'button', className: 'alt' }, 'SIGN IN WITH A PASSWORD') as HTMLButtonElement;
+      const go = el('button', { type: 'submit' }, 'SIGN IN') as HTMLButtonElement;
       const offline = el('button', { type: 'button', className: 'link' }, 'play on this device without signing in');
-      let shown = false;
-      form.append(go, offline);
-      const enter = async () => {
-        // the first press shows the password field
-        if (!shown) { shown = true; go.before(pass, msg); go.textContent = 'SIGN IN'; (email.value ? pass : email).focus(); return; }
-        if (!email.reportValidity() || !pass.value) return;
+      form.append(el('h2', {}, 'OPEN THE FAMILY LINK'), el('p', {}, 'Open the link your family sent you on this device: no password needed. Or sign in here.'), email, pass, msg, go, offline);
+      go.onclick = async () => {
+        if (!form.reportValidity()) return;
         go.disabled = true; msg.textContent = '';
         try { await signIn(email.value.trim(), pass.value); close(); } catch (e) { go.disabled = false; msg.textContent = (e as Error).message ?? String(e); return; }
         await this.openCloud().catch((e) => { console.warn(e); this.status.setText('COULD NOT LOAD - CHECK CONNECTION'); });
       };
-      go.onclick = () => void enter();
-      // Enter in the password field signs in; in the email field it sends the link
-      pass.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void enter(); } });
       offline.onclick = () => { close(); void this.showProfiles(new LocalStore()); };
-      email.focus();
     });
   }
 
-  /** This device's profiles, a card each. */
-  private async showProfiles(store: LocalStore) {
+  /** A card for every player, then one for every Vessel held asleep (picked: it wakes and names itself). */
+  private async showProfiles(store: LocalStore | CloudStore) {
     this.status.setText('');
     this.cards.forEach((c) => c.destroy());
     this.cards = [];
-    let profiles: Profile[];
-    try { profiles = await store.listProfiles(); } catch (e) { console.warn(e); this.status.setText('COULD NOT LOAD PROFILES'); return; }
+    this.picking = false;
+    let profiles: Profile[], all: ReplicantSummary[];
+    try { [profiles, all] = await Promise.all([store.listProfiles(), store.listReplicants()]); } catch (e) { console.warn(e); this.status.setText('COULD NOT LOAD PROFILES'); return; }
     // nobody can join except as a copy made and handed over (story/STORY.md): the very first player is the tenth
     // Vessel, the one Thales makes at the opening, made here by itself; it names itself when it wakes
-    if (!profiles.length) {
+    if (!profiles.length && store.mode === 'local') {
       try { return await this.play(store, await store.createProfile({ name: FIRST_COPY, kid_mode: false, feature_color: PLAYER.feature[1], sort: 0 })); }
       catch (e) { console.warn(e); this.status.setText('COULD NOT WAKE'); return; }
     }
     const { width: w, height: h } = this.scale;
-    const count = profiles.length;
-    const gap = 10;
-    const total = count * CARD_W + (count - 1) * gap;
-    let x = (w - total) / 2 + CARD_W / 2;
-    const y = h / 2 + 12;
-    for (const p of profiles) {
-      this.cards.push(this.profileCard(x, y, p, () => this.play(store, p)));
-      x += CARD_W + gap;
-    }
-
-    this.status.setText('PLAYING ON THIS DEVICE ONLY');
+    const held = all.filter((r) => r.traits.held && !r.profile_id);
+    // up to five in a row; more go smaller, seven to a row
+    const count = profiles.length + held.length, scale = count > 5 ? 0.7 : 1, perRow = count > 5 ? 7 : 5;
+    const stepX = (CARD_W + 10) * scale, stepY = (CARD_H + 10) * scale, rows = Math.ceil(count / perRow);
+    const at = (i: number) => {
+      const row = Math.floor(i / perRow), inRow = Math.min(perRow, count - row * perRow);
+      return { x: w / 2 + ((i % perRow) - (inRow - 1) / 2) * stepX, y: h / 2 + 12 + (row - (rows - 1) / 2) * stepY, scale };
+    };
+    profiles.forEach((p, i) => this.cards.push(this.card(at(i), p.name, p.feature_color, all.find((r) => r.profile_id === p.id), false, () => this.play(store, p))));
+    held.forEach((r, i) => this.cards.push(this.card(at(profiles.length + i), 'ASLEEP', r.traits.feature ?? 10, r, true, () => void this.wake(store, r))));
+    if (store.mode === 'cloud') {
+      const out = this.add.bitmapText(w - 8, h - 10, 'pixel', 'SIGN OUT').setOrigin(1, 1).setTint(PALETTE[22]).setInteractive({ useHandCursor: true });
+      out.on('pointerdown', async () => { await store.signOut(); location.reload(); });
+      this.cards.push(this.add.container(0, 0, [out]));
+      this.status.setText('WHO ARE YOU TODAY');
+    } else this.status.setText('PLAYING ON THIS DEVICE ONLY');
   }
 
-  private cardFrame(x: number, y: number, color: number) {
+  /** A Vessel held asleep becomes a player's: this one's, unless someone else just picked it. */
+  private async wake(store: LocalStore | CloudStore, r: ReplicantSummary) {
+    let p: Profile;
+    try { p = await store.wakeHeld(r.id); } catch (e) { console.warn(e); return this.showProfiles(store); }
+    await this.play(store, p);
+  }
+
+  private cardFrame(x: number, y: number, scale: number, color: number) {
     const g = this.add.graphics();
     g.fillStyle(PALETTE[24], 0.9).fillRect(-CARD_W / 2, -CARD_H / 2, CARD_W, CARD_H);
     g.lineStyle(2, color, 1).strokeRect(-CARD_W / 2, -CARD_H / 2, CARD_W, CARD_H);
     const c = this.add.container(x, y, [g]);
-    c.setSize(CARD_W, CARD_H).setInteractive({ useHandCursor: true });
-    c.on('pointerover', () => c.setScale(1.05));
-    c.on('pointerout', () => c.setScale(1));
+    c.setScale(scale).setSize(CARD_W, CARD_H).setInteractive({ useHandCursor: true });
+    c.on('pointerover', () => c.setScale(scale * 1.05));
+    c.on('pointerout', () => c.setScale(scale));
     return c;
   }
 
-  private profileCard(x: number, y: number, p: Profile, onPick: () => void) {
-    const c = this.cardFrame(x, y, PALETTE[p.feature_color] ?? PALETTE[10]);
-    const key = featureTex(PLAYER.models[PLAYER.model as keyof typeof PLAYER.models].sprite, p.feature_color);
-    const body = this.add.sprite(0, 18, key).setOrigin(0.5, 1).setScale(3);
+  private card(at: { x: number; y: number; scale: number }, label: string, color: number, look: ReplicantSummary | undefined, asleep: boolean, onPick: () => void) {
+    const c = this.cardFrame(at.x, at.y, at.scale, PALETTE[color] ?? PALETTE[10]);
+    const { key } = bodyFor(this, { model: PLAYER.model, traits: { feature: color, ...look?.traits } } as ReplicantSave);
+    const body = this.add.sprite(0, 22, key).setOrigin(0.5, 1).setScale(3);
     body.play(anim(key, 'idle'));
-    const name = this.add.bitmapText(0, CARD_H / 2 - 16, 'pixel', p.name.toUpperCase().slice(0, 10)).setOrigin(0.5);
+    if (asleep) {
+      body.setTint(0x6a7096);
+      this.tweens.add({ targets: body, alpha: { from: 0.65, to: 1 }, duration: 1900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+    // the pixel font only reads at its own size, also on a smaller card
+    const name = this.add.bitmapText(0, CARD_H / 2 - 16, 'pixel', label.toUpperCase().slice(0, at.scale < 1 ? 8 : 10)).setOrigin(0.5).setScale(1 / at.scale);
     c.add([body, name]);
     c.on('pointerdown', () => {
       if (overlayBusy() || this.picking) return;
       this.picking = true;
-      this.tweens.add({ targets: c, scale: 0.92, duration: 70, yoyo: true, onComplete: onPick });
+      this.tweens.add({ targets: c, scale: at.scale * 0.92, duration: 70, yoyo: true, onComplete: onPick });
     });
     return c;
   }

@@ -15,8 +15,8 @@ Steps run in order; each ships on its own, verified (build, `npm test`, a playte
 - Everyone shares one galaxy. Every new player is handed a Vessel by a current player.
 - Dropped (2026-10-29): the login of four letters and private numbers, and Vessel numbers (Thales 1, Steve 10, the
   next 11).
-- Joining is by invite link (2026-10-29): handing over a held Vessel makes a one-time link; the new person opens it and
-  signs in with their own email (a sign-in link, no password). One login per person, one Vessel per login.
+- Joining is by the family link (2026-12-22, replacing invites and emails): a device that opens it can play every
+  Vessel; a new person picks one held asleep.
 - The minds are back on (2026-10-29), so a copy born WAKE becomes itself at its first wake (see Now).
 - The beginning is a memory for a new player; then its Vessel wakes where its maker made its body.
 - Names are easy to change.
@@ -46,59 +46,17 @@ Steps run in order; each ships on its own, verified (build, `npm test`, a playte
   worlds would have none to leave behind).
 - Tests: the new `playtest-replicate`; `playtest`, `-become`, `-homeworld` copy with a chip and a short print.
 
-## Step 2: joining by invite link — built 2026-12-22 (CLAUDE.md session 35b; the migration is 0020)
+## Step 2: joining by the family link (built 2026-12-22, CLAUDE.md session 35b)
 
-Replaces the letters-and-numbers step (planned 2026-10-28, dropped 2026-10-29 before anything was applied).
+One-time invites with emailed sign-in links were built first and dropped the same day: no emails, no passwords (Steve:
+"Lets make it so anyone can log in to anyone elses").
 
-**How it plays**
-1. The maker HOLDs a Vessel at the Replicator, as today. In the journal (later the Vessel menu) the held Vessel has
-   GIVE. GIVE makes a one-time link (`https://coldtie.github.io/Replicated/?join=<code>`) and shows it with COPY and
-   SHARE (a phone's share sheet). The maker sends it however they like. Until it is used, TAKE BACK cancels it; GIVE
-   again makes a new one. Today's GIVE (a new profile on the maker's own login, at once) goes.
-2. The new person opens the link. The home screen shows the held Vessel, dimmed, and who made it, and asks for their
-   email. SEND LINK: Supabase emails them a sign-in link (no password).
-3. They tap the link in the email and come back signed in. One database call redeems the code: they join the galaxy,
-   a profile is made for their login, and the Vessel becomes theirs. Then the memory and the awakening (Step 3).
-4. Later sign-ins: their email, then the emailed link, on any device. Steve keeps his email and password sign-in.
+1. The family link (`?family=<code>`, on the journal's HERE page) lets a device in once, without an account.
+2. The home screen has a card for every player, and one for every Vessel held asleep. Anyone can pick any.
+3. Picking a sleeping one wakes it as a new player's, where it was made. Then the memory and the awakening (Step 3).
 
-**Database (migration `0015_invites.sql`)**
-- `invites`: `code` (random, 24 characters, the primary key), `galaxy_id`, `replicant_id` (the held Vessel; one open
-  code per Vessel), `made_by` (the maker's Vessel), `created_at`, `used_at`, `used_by` (the login). No table access
-  from the game; only these functions (security definer):
-  - `make_invite(vessel)`: a member, for a held Vessel without a player in their own galaxy; replaces any open code for
-    it; returns the code.
-  - `cancel_invite(vessel)`: takes back an open code.
-  - `peek_invite(code)`: allowed before sign-in; says only whether the code is open, the Vessel's name and look, and the
-    maker's name, for the landing screen.
-  - `redeem_invite(code)`: signed in; one use; refused if this login already has a Vessel; adds the login to the
-    galaxy, makes its profile (`user_id` set), gives it the Vessel (status active, held false, unnamed, `handedBy`).
-- `profiles.user_id` (unique): one login, one Vessel. Steve's profile gets his login.
-- `ensure_family_galaxy()` stops making new galaxies: a login without a galaxy is told a Vessel must be handed to it.
-  New sign-ups stay open (the emailed link makes the login), but a login only gets in through a code.
-- Row rules: today any member can change any row. After this a player's own profile and Vessel can be changed only by
-  its login; copies, planets, journeys and the rest stay shared by every member. Everyone can still read everything
-  (seeing each other needs it). `merge_replicant_traits` runs under these rules already (security invoker).
-- Linda and Freya's galaxy (2 profiles, 1 planet, no Vessels) is backed up to `backup_20261029` and removed. Their
-  old login then waits for a link like any other.
-
-**Game**
-- `src/net/store.ts`: `makeInvite`, `cancelInvite`, `peekInvite`, `redeemInvite`, `sendSignInLink` (`signInWithOtp`,
-  back to the same page with its `?join=` code); `listProfiles` only the login's own. `LocalStore` plays the same flow
-  on one device, so the playtests can run it.
-- `HomeScene`: the `?join=` landing; sign-in by email link first, "use a password" below it; the waiting screen; one
-  profile goes straight in (no picker).
-- The journal: GIVE / COPY / SHARE / TAKE BACK on a held Vessel.
-
-**Steve's part**
-1. Approve the migration above.
-2. In Supabase: Authentication, URL Configuration: `https://coldtie.github.io/Replicated/` is in Redirect URLs (it
-   likely is already). The built-in mailer sends only a few emails an hour: enough for a family.
-3. Linda and Freya each need their own email address (one login per person).
-
-**Tests**: a new `playtest-join` (on `LocalStore`: hold a Vessel; GIVE makes a link; TAKE BACK and a new one; opening it
-on a fresh device shows the Vessel and its maker; redeeming it loads the new player in that Vessel where it was made; a
-used code is refused). The database functions and row rules are tried as two logins inside a transaction that is
-rolled back, before the migration is applied.
+Database: migrations 0020 and 0021 (`family_links`, `family_link()`, `join_family()`, `wake_held()`,
+`private.replace_family_link()`). Test: `tools/playtest-family.mjs`.
 
 ## Step 3: the memory and the awakening
 
@@ -157,6 +115,6 @@ A landing picks a base; a new base opens when one fills. Planned when the player
 5. Linda and Freya's galaxy is backed up and retired; Steve hands them Vessels once he has a Nous Chip to make one.
 
 2026-10-29:
-6. A new player signs in by invite link with their own email (not a shared login, not Google).
+6. A new player opens the family link and picks a Vessel held asleep: no email, no password (2026-12-22).
 7. The minds back on, rather than copies becoming themselves by the game's own rules.
 8. Joining and the memory before the Vessel menu.

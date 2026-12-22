@@ -14,8 +14,6 @@ function ensureStyle() {
   .ov { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10;
     background: ${css(PALETTE[25])}cc; font: 16px/1.4 ui-monospace, Menlo, Consolas, monospace; color: ${css(PALETTE[20])};
     touch-action: auto; }
-  .ov.side { justify-content: flex-end; padding-right: 12vw; background: transparent; }
-  @media (max-width: 640px) { .ov.side { justify-content: center; align-items: flex-end; padding: 0 0 3vh; } }
   .ov form { background: ${css(PALETTE[24])}; border: 2px solid ${css(PALETTE[22])}; padding: 20px; width: min(340px, 86vw);
     max-height: 94vh; box-sizing: border-box; overflow-y: auto;
     display: flex; flex-direction: column; gap: 12px; box-shadow: 0 0 0 4px ${css(PALETTE[25])}; }

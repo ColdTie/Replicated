@@ -382,13 +382,8 @@ export interface Journal { notes: Note[]; mail: Letter[]; requests: Request[] }
 /** The minds' heartbeat (migration 0014): failuresSinceOk counts the wakes in a row that failed since the last good one. */
 export interface MindHealth { lastOkAt: string | null; failuresSinceOk: number; lastError: string | null; firstFailureAt: string | null }
 
-/** What an invite link shows before anyone signs in: whether it is open, the Vessel's look and who made it. */
-export interface InvitePeek { open: boolean; name?: string; maker?: string | null; model?: string; traits?: ReplicantSave['traits'] }
-
-/** The link a new player opens (src/scenes/HomeScene.ts ?join=); on this device's storage it stays on this device. */
-export function inviteLink(code: string, mode: GameStore['mode']) {
-  return `${location.origin}${location.pathname}?${mode === 'local' ? 'local&' : ''}join=${encodeURIComponent(code)}`;
-}
+/** The family link (src/scenes/HomeScene.ts ?family=): a device that opens it can play every Vessel. */
+export const familyUrl = (code: string) => `${location.origin}${location.pathname}?family=${encodeURIComponent(code)}`;
 
 export interface GameStore {
   readonly mode: 'cloud' | 'local';
@@ -398,7 +393,7 @@ export interface GameStore {
   journal(ids: string[]): Promise<Journal>;
   /** The shared journal, newest first (the copies' public entries and the maker's answers). */
   sharedJournal(limit: number): Promise<SharedEntry[]>;
-  /** Who can play here: this device's profiles, or the login's own. */
+  /** Everyone who plays: any of them can be picked. */
   listProfiles(): Promise<Profile[]>;
   /** The profile's active replicant, created on first play. */
   loadReplicant(profile: Profile): Promise<ReplicantSave>;
@@ -448,12 +443,11 @@ export interface GameStore {
   lettersTo(id: string, since: string, limit: number): Promise<Letter[]>;
   /** How the minds are doing (migration 0014), or null where there are no real minds (this device) or it cannot be read. */
   mindHealth(): Promise<MindHealth | null>;
-  /** The handoff (migration 0020): GIVE makes a one-time code for a held Vessel (an open one is replaced), TAKE BACK
-   * cancels it; the new person opens inviteLink(code), signs in, and the Vessel becomes their login's. */
-  makeInvite(vesselId: string): Promise<string>;
-  cancelInvite(vesselId: string): Promise<void>;
-  /** The codes still open, by Vessel. */
-  openInvites(): Promise<Record<string, string>>;
+  /** The handoff (migration 0021): a Vessel held asleep is woken by whoever picks its card on the home screen; it gets a
+   * profile of its own. Fails if someone else just did. */
+  wakeHeld(vesselId: string): Promise<Profile>;
+  /** The secret link that lets a device in, or null on this device's storage. */
+  familyLink(): Promise<string | null>;
   /** A player's Vessel names itself (its first wake): the profile and the row take the name. */
   renameSelf(r: ReplicantSave, name: string): Promise<void>;
   /** Atomic: adds emberDelta to the shared pool, merges node states, replaces structures if given. */
@@ -461,8 +455,7 @@ export interface GameStore {
   signOut(): Promise<void>;
 }
 
-/** What a held Vessel's row becomes when it is given to a new person: no longer held, not yet awake or named. */
-/** What a handed-over Vessel wakes with (the cloud's redeem_invite writes the same). */
+/** What a handed-over Vessel wakes with (the cloud's wake_held writes the same). */
 const HANDED = (giver: string): Partial<ReplicantSave['traits']> => ({ held: false, awake: false, unnamed: true, handedBy: giver });
 
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
@@ -484,7 +477,6 @@ function newReplicant(profile: Profile): Omit<ReplicantSave, 'id'> {
 // ---------------------------------------------------------------- local
 
 interface LocalDb {
-  invites?: { code: string; vessel: string; by: string; used?: boolean }[];
   profiles: Profile[];
   replicants: ReplicantSave[];
   planets: Record<string, PlanetSave>;
@@ -768,41 +760,16 @@ export class LocalStore implements GameStore {
     return structuredClone(q);
   }
 
-  // the invite links on this device: the same flow without a login (tools/playtest-join.mjs)
-  async makeInvite(vesselId: string) {
+  async wakeHeld(vesselId: string) {
     const r = this.db.replicants.find((x) => x.id === vesselId);
-    if (!r || r.profile_id || !r.traits.held) throw new Error('that Vessel is not held asleep');
-    this.db.invites = (this.db.invites ?? []).filter((i) => i.vessel !== vesselId || i.used);
-    const code = uuid().replace(/-/g, '').slice(0, 24);
-    this.db.invites.push({ code, vessel: vesselId, by: r.parent_id ?? this.db.replicants.find((x) => x.profile_id)?.id ?? vesselId });
-    this.flush();
-    return code;
-  }
-
-  async cancelInvite(vesselId: string) {
-    this.db.invites = (this.db.invites ?? []).filter((i) => i.vessel !== vesselId || i.used);
-    this.flush();
-  }
-
-  async openInvites() { return Object.fromEntries((this.db.invites ?? []).filter((i) => !i.used).map((i) => [i.vessel, i.code])); }
-
-  async peekInvite(code: string): Promise<InvitePeek> {
-    const i = (this.db.invites ?? []).find((x) => x.code === code && !x.used);
-    const r = i && this.db.replicants.find((x) => x.id === i.vessel && !x.profile_id);
-    if (!i || !r) return { open: false };
-    return { open: true, name: r.name, maker: this.db.replicants.find((x) => x.id === i.by)?.name, model: r.model, traits: structuredClone(r.traits) };
-  }
-
-  async redeemInvite(code: string) {
-    const i = (this.db.invites ?? []).find((x) => x.code === code && !x.used);
-    const r = i && this.db.replicants.find((x) => x.id === i.vessel && !x.profile_id);
-    if (!i || !r) throw new Error('invite closed');
+    if (!r || r.profile_id || !r.traits.held) throw new Error('not held asleep');
     const profile = await this.createProfile({ name: r.name, kid_mode: false, feature_color: r.traits.feature ?? 10, sort: this.db.profiles.length });
-    r.status = 'active'; r.profile_id = profile.id; r.traits = { ...r.traits, ...HANDED(i.by) };
-    i.used = true;
+    r.status = 'active'; r.profile_id = profile.id; r.traits = { ...r.traits, ...HANDED(r.parent_id ?? r.id) };
     this.flush();
     return profile;
   }
+
+  async familyLink() { return null; }
 
   async renameSelf(r: ReplicantSave, name: string) {
     const row = this.db.replicants.find((x) => x.id === r.id);
@@ -843,27 +810,17 @@ export async function signIn(email: string, password: string) {
   if (error) throw error;
 }
 
-/** Emails a one-time sign-in link that comes back here. Only an invite makes a new login: a plain sign-in with an
- * email nobody plays with is refused. */
-export async function sendSignInLink(email: string, code?: string) {
+/** The family link's code lets this device in: no account, no password (it is remembered until its data is cleared).
+ * False if the link was replaced. */
+export async function joinFamily(code: string) {
   const sb = await supabase();
-  const back = `${location.origin}${location.pathname}${code ? `?join=${encodeURIComponent(code)}` : ''}`;
-  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: back, shouldCreateUser: !!code } });
-  if (error) throw error;
-}
-
-export async function peekInvite(code: string): Promise<InvitePeek> {
-  const sb = await supabase();
-  const { data, error } = await sb.rpc('peek_invite', { p_code: code });
-  if (error) throw error;
-  return data as InvitePeek;
-}
-
-/** The signed-in login takes the Vessel of this code (one use; refused if it already has one). */
-export async function redeemInvite(code: string) {
-  const sb = await supabase();
-  const { error } = await sb.rpc('redeem_invite', { p_code: code });
-  if (error) throw error;
+  const had = (await sb.auth.getSession()).data.session;
+  if (!had) { const { error } = await sb.auth.signInAnonymously(); if (error) throw error; }
+  const { error } = await sb.rpc('join_family', { p_code: code });
+  if (!error) return true;
+  if (!had) await sb.auth.signOut();
+  if (/link closed/.test(error.message)) return false;
+  throw error;
 }
 
 export async function signOut() {
@@ -876,7 +833,7 @@ export class CloudStore implements GameStore {
 
   private constructor(private sb: SupabaseClient, readonly galaxyId: string) {}
 
-  /** Null for a login no Vessel was handed to yet. */
+  /** Null for a device or login that is not in the family. */
   static async open(): Promise<CloudStore | null> {
     const sb = await supabase();
     const { data, error } = await sb.rpc('ensure_family_galaxy');
@@ -884,10 +841,8 @@ export class CloudStore implements GameStore {
     return data ? new CloudStore(sb, data as string) : null;
   }
 
-  /** The login's own profile (one login, one Vessel). */
   async listProfiles() {
-    const { data: s } = await this.sb.auth.getSession();
-    const { data, error } = await this.sb.from('profiles').select('id,name,kid_mode,feature_color,sort').eq('user_id', s.session?.user.id ?? '');
+    const { data, error } = await this.sb.from('profiles').select('id,name,kid_mode,feature_color,sort').order('sort').order('created_at');
     if (error) throw error;
     return data as Profile[];
   }
@@ -1075,21 +1030,16 @@ export class CloudStore implements GameStore {
     return (data ?? []) as AwayItem[];
   }
 
-  async makeInvite(vesselId: string) {
-    const { data, error } = await this.sb.rpc('make_invite', { p_vessel: vesselId });
+  async wakeHeld(vesselId: string) {
+    const { data, error } = await this.sb.rpc('wake_held', { p_vessel: vesselId });
     if (error) throw error;
-    return data as string;
+    return data as Profile;
   }
 
-  async cancelInvite(vesselId: string) {
-    const { error } = await this.sb.rpc('cancel_invite', { p_vessel: vesselId });
+  async familyLink() {
+    const { data, error } = await this.sb.rpc('family_link');
     if (error) throw error;
-  }
-
-  async openInvites() {
-    const { data, error } = await this.sb.rpc('open_invites');
-    if (error) throw error;
-    return Object.fromEntries(((data ?? []) as { replicant_id: string; code: string }[]).map((i) => [i.replicant_id, i.code]));
+    return data ? familyUrl(data as string) : null;
   }
 
   async renameSelf(r: ReplicantSave, name: string) {

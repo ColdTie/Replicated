@@ -22,8 +22,8 @@ Copying makes new Vessels: each is woken (it names itself and follows its own de
 player. Being copied and handed over is the only way to join. Husks (mannies) are empty Vessels you control, kept in
 an underground vault. Since 2026-10-28 (the plan: `docs/plan-metanoia.md`): every new Vessel needs a Nous Chip, its
 mind, the last of the Cems' designs after the Supercomputer; it is made at the Replicator on any world, and the Cems
-make it faster (the Replicator and the Cems are one system); a new player is handed its Vessel by a one-time link and
-signs in with its own email (2026-10-29: the letters-and-numbers login and Vessel numbers were dropped), remembers the
+make it faster (the Replicator and the Cems are one system); a new player opens the family link
+and picks a Vessel held asleep (2026-12-22: no emails, no passwords; Vessel numbers were dropped), remembers the
 beginning, wakes where its maker made it, and is celebrated. Everyone shares one galaxy and sees each other.
 
 Theme: you are never alone, but every version of you is a little different. Lonely galaxy, warm settlements.
@@ -60,10 +60,10 @@ No final art yet. Generate placeholder sprites with a Node script that writes pi
 ## Profiles
 
 Many players again (Steve, 2026-10-28; this replaces the 2026-10-08 pivot to Steve alone): everyone shares one galaxy,
-and every new player joins by being handed a Vessel by a current player. Since 2026-10-29 the maker sends a one-time
-invite link; the new person signs in with their own email (an emailed sign-in link, no password); Steve keeps his email
-and password. One login per person, one Vessel per login (the letters-and-numbers login and Vessel numbers planned on
-2026-10-28 were dropped). Steve directed the game; since 2026-11-15 the Vessels govern it themselves (Working rules). Kid mode (no counter, no death) was taken out on
+and every new player joins by being handed a Vessel by a current player. Since 2026-12-22 there is one secret
+family link instead of emails, passwords and invites (Steve: "Lets make it so anyone can log in to anyone elses"): a
+device that opened it once can play every Vessel, picked from cards on the home screen. Steve's email and password still
+work. Steve directed the game; since 2026-11-15 the Vessels govern it themselves (Working rules). Kid mode (no counter, no death) was taken out on
 2026-10-28; the profiles table keeps its `kid_mode` column, always false. The plan: `docs/plan-metanoia.md`.
 
 ## Core loop (build in this order)
@@ -82,8 +82,7 @@ and password. One login per person, one Vessel per login (the letters-and-number
 5. Travel: launch the vessel, pick the next planet from a simple star map, land on a new seed and accent hue.
 6. Handoff: a Vessel held asleep at its making is given to another profile, which wakes in it and names itself (since
    2026-10-26 no Spark is needed; the story: being copied and handed over is the only way to join). Since 2026-10-28
-   (plan steps 2 and 3, revised 2026-10-29): the maker sends a new person a one-time link; they sign in with their own
-   email and the Vessel becomes their login's.
+   (plan step 2, revised 2026-12-22): a held Vessel is a card on the home screen; whoever picks it wakes in it.
 
 ## Phase plan
 
@@ -91,7 +90,7 @@ and password. One login per person, one Vessel per login (the letters-and-number
 - **Phase 1:** full loop steps 1 to 3 plus Supabase profiles and saves. Start on Earth (hand-tuned, peaceful and overgrown) instead of a random planet. Design the Supabase schema for the shared galaxy from day one (see Long-term decisions), even though travel comes in Phase 2.
 - **Phase 2:** steps 4 and 5. Travel uses real-world time; the star map shows real nearby stars.
 - **Phase 3:** step 6, sound, playtest fixes.
-- **Phase 4, one Metanoia (2026-10-28):** the Nous Chip and the Replicator with the Cems, joining by invite link, the
+- **Phase 4, one Metanoia (2026-10-28):** the Nous Chip and the Replicator with the Cems, joining by the family link, the
   memory and the awakening, the Vessel menu (Tab) with chat, seeing each other, later more bases on the homeworld.
   Steps, data model and open questions: `docs/plan-metanoia.md`.
 
@@ -581,7 +580,7 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
 5. Story open questions (story/STORY.md), among them whether the ship keeps the name "vessel" and the future of the
    beacons, the lattice and the Spark.
 6. GitHub: require the "test" status check on main.
-7. Joining by invite link (session 35b) needs a mail account in Supabase before its emails reach anyone but Steve.
+7. Two people playing the same Vessel, or on one world, at once overwrite some of each other's saves (plan step 5).
 8. Day and night on the generated worlds (session 28): only the homeworld, Earth and Gliese 12 b follow the clock;
    every other world keeps one fixed light, day and night. Give them the day cycle too?
 9. The ship's ring opens the star map only on attack; the hatch, the vault, the Printworks' door and a bed's ghost also
@@ -628,21 +627,19 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
   workflow runs it too. After a merge, check that the Pages deploy itself passed.
 - `playtest-talk` checks that Glint faces the player whichever side a slow frame left it on (it failed in CI).
 
-### Session 35b (2026-12-22): joining by invite link (plan step 2; Steve: "Continue. Build what you said")
-- **GIVE** on a held Vessel in the journal makes a one-time link (`giveVessel`, `GameStore.makeInvite`; COPY, SHARE,
-  TAKE BACK); the Vessel sleeps on until someone takes it. `?join=<code>` shows it and its maker and asks for an email
-  (`HomeScene.showJoin`, `sendSignInLink`); the emailed link comes back with the code and `redeem_invite` makes it that
-  login's. Sign-in is by emailed link, a password below it; a login goes straight to its own Vessel; SIGN OUT is at the
-  foot of the journal's HERE page.
-- **Migration `0020_invites.sql`** must be applied BEFORE this code deploys (the game reads `profiles.user_id`):
-  `invites` (only its functions touch it), one login one Vessel, no new galaxies, a player's profile and Vessel changed
-  only by its login. Linda and Freya's old galaxy: `supabase/manual/2026-12-22_retire_old_galaxy.sql` (backup first).
-  Both tried as three logins in a rolled-back transaction.
-- **Mail:** Supabase's built-in mailer sends only to the project's own team, 2 an hour. Emailed links reach other people
-  only once a mail account is set (Authentication, SMTP), and `https://coldtie.github.io/Replicated/**` is in the
-  Redirect URLs.
-- Two players on one world at once still save over each other's lists (buildings, stores): plan step 5.
-- `tools/playtest-join.mjs` (new; the cloud's answers are played by the test). Next: step 3, the memory.
+### Session 35b (2026-12-22): the family link (Steve: "we dont need [passwords] yet. Lets make it so anyone can log in to anyone elses", "Build family link")
+- Built first as one-time invites with emailed sign-in links; Steve did not want the mail set-up they need, so they
+  were replaced before they were published (migration 0020 applied, 0021 takes most of it back).
+- **The family link** `?family=<code>` (`family_links`, one per galaxy; the journal's HERE page shows it with COPY):
+  `joinFamily` signs the device in without an account (Supabase anonymous sign-in) and `join_family` makes it a member;
+  the address drops the code. Without the link a sign-in sees and changes nothing. If it gets out, run
+  `select private.replace_family_link('<galaxy>')`: every device without an account has to open the new one.
+  Never write the code into the repo.
+- **The home screen** has a card for every player and one, ASLEEP, for every held Vessel (`HomeScene.showProfiles`);
+  picking that wakes it (`wake_held`: its profile, once) and it names itself. PLAY AS SOMEONE ELSE (HERE page) goes back
+  to the cards. GIVE in the journal is gone. `ensure_family_galaxy` makes no new galaxies.
+- Linda and Freya's old galaxy is in `backup_20261222` and removed (`supabase/manual/2026-12-22_retire_old_galaxy.sql`).
+- `tools/playtest-family.mjs` (new; the cloud's answers are played by the test). Next: step 3, the memory.
 
 ### Session 34 (2026-12-07): a bare world is work, not a view (Steve: "Go ahead and make those changes")
 - **What was seen:** the copies spread to Chimewater, Lanternreef, Saltglint, Cinder Sounding and Rootmere, but four of

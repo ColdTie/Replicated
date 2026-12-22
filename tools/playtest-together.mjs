@@ -117,11 +117,12 @@ try {
     const saved = await st.createReplicant({ ...n.data, traits: { ...n.data.traits, held: true } }); n.data.id = saved.id;
     me.traits.sparks = 0;
     s.shot = false;
-    await s.giveVessel(n.data.id);
-    const refused = Object.keys(await st.openInvites()).length === 0;
+    const row0 = st.db.replicants.find((r) => r.id === saved.id);
+    row0.traits.held = false;
+    const refused = await st.wakeHeld(saved.id).then(() => false, () => true);
+    row0.traits.held = true;
     n.data.traits.held = true; n.state = 'held';
-    await s.giveVessel(n.data.id);
-    await st.redeemInvite((await st.openInvites())[n.data.id]);
+    await st.wakeHeld(saved.id);
     s.shot = true;
     const profiles = await st.listProfiles();
     const row = st.db.replicants.find((r) => r.id === saved.id);
