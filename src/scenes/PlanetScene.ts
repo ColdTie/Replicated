@@ -4,7 +4,7 @@ import { chart, isCharted, loadRoutes } from '../core/routes';
 import SOUND_DATA from '../data/sound.json';
 import { sound, type Surface } from '../audio/Sound';
 import { anim, tex } from '../core/assets';
-import { BACKEND, BEACON, BUILDINGS, ENEMIES, ITEMS, MIND, PALETTE, PLANETS, PLAYER, STRUCTURES, SUPPLIES, TOWN_SAFE_TILES, VILLAGE, WARREN, hex, type HopperDef, type PlanetDef, type SkitterDef, type SpitterDef } from '../core/data';
+import { BACKEND, BEACON, BUILDINGS, ENEMIES, ITEMS, MIND, PALETTE, PLANETS, PLAYER, STRUCTURES, SUPPLIES, TOWN_SAFE_TILES, THREATS, threatOf, VILLAGE, WARREN, hex, type EnemyDef, type HopperDef, type PlanetDef, type SkitterDef, type SpitterDef } from '../core/data';
 import { DRIFT, replicate, stat } from '../core/drift';
 import { session } from '../core/session';
 import { Base } from '../entities/Base';
@@ -27,6 +27,7 @@ import { inManny, vesselAway, vesselHere } from '../core/mannies';
 import { demoWarren } from '../world/warren';
 import { planetAt } from '../world/system';
 import { Player, squash } from '../entities/Player';
+import { Storm } from '../entities/Storm';
 import { CrystalNode, NODE, ownLook, Shard, Spark, type NodeKind } from '../entities/Resources';
 import { Skitter } from '../entities/Skitter';
 import { Spitter, Spore } from '../entities/Spitter';
@@ -188,6 +189,8 @@ export class PlanetScene extends Phaser.Scene {
   shot = false;
   /** The player stands in the town (or close by): no creature goes after them (enemies.json townSafe). */
   playerSafe = false;
+  /** the storm that crosses this world now and then (threats.json) */
+  storm?: Storm;
   /** Screenshot mode: enemies hold still. */
   private frozen = false;
 
@@ -506,7 +509,9 @@ export class PlanetScene extends Phaser.Scene {
     this.time.delayedCall(2500, () => this.towner.grantGifts(save?.data.gifts));
     if (!this.shot && !this.visit) { this.warren.applyOffline(this.awayHours); this.buildings.applyOffline(this.awayHours); this.trade.accrueAway(this.awayHours); }
     for (const e of m.enemies) {
-      const def = ENEMIES[e.type];
+      // the world's threat (threats.json): bold, and it leaves the world's own material
+      const t = e.threat ? { bold: true, night: threatOf(p.id)?.kind === 'night' } : null;
+      const def = (t ? { ...ENEMIES[e.type], ...t, drops: { ...ENEMIES[e.type].drops, ...THREATS.drops } } : ENEMIES[e.type]) as EnemyDef;
       const ex = e.x * 16 + 8, ey = e.y * 16 + 8;
       if (def.kind === 'hopper') this.enemies.push(new Hopper(this, def as HopperDef, ex, ey));
       else if (def.kind === 'spitter') this.enemies.push(new Spitter(this, def as SpitterDef, ex, ey));
@@ -548,6 +553,7 @@ export class PlanetScene extends Phaser.Scene {
     // Physics
     this.physics.world.setBounds(0, 0, pw, ph);
     const nodeZones = this.nodes.map((n) => n.zone);
+    this.storm = Storm.for(this);
     const enemyZones = this.enemies.map((e) => e.zone);
     this.physics.add.collider(this.player.zone, [this.walls, this.solids, ...nodeZones, ...this.enemies.filter((e) => e instanceof Spitter || e instanceof Guardian).map((e) => e.zone)] as Phaser.Types.Physics.Arcade.ArcadeColliderType);
     this.physics.add.collider(enemyZones, [this.walls, this.solids, ...nodeZones] as Phaser.Types.Physics.Arcade.ArcadeColliderType);
@@ -942,6 +948,7 @@ export class PlanetScene extends Phaser.Scene {
       this.player.update(time, dt, input);
       this.playerSafe = this.inTown(this.player.x, this.player.y);
       if (!this.frozen) for (const e of this.enemies) e.update(time, dt);
+      if (!this.frozen && !this.visit) this.storm?.update(time, dt);
       for (const s of this.shards) s.update(time, dt);
       this.shards = this.shards.filter((s) => !s.collected);
       for (const s of this.sparks) s.update(time, dt);
@@ -1639,6 +1646,12 @@ export class PlanetScene extends Phaser.Scene {
 
   onNodeHit(n: CrystalNode) {
     this.pending.nodes[n.key] = { hits: n.hits, at: Date.now() };
+  }
+
+  /** What a fallen creature leaves: its Ember, and the world's own material from a threat (threats.json). */
+  dropLoot(drops: { ember?: number; own?: number }, x: number, y: number, dir?: Phaser.Math.Vector2) {
+    for (let i = 0; i < (drops.ember ?? 0); i++) this.spawnShard(x, y, dir);
+    for (let i = 0; i < (drops.own ?? 0); i++) this.spawnShard(x, y, dir, 'own');
   }
 
   spawnShard(x: number, y: number, dir?: Phaser.Math.Vector2, kind: NodeKind = 'ember') {

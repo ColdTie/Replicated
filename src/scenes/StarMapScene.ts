@@ -4,7 +4,7 @@
 import Phaser from 'phaser';
 import { HOME, KNOWN_STARS } from '../core/home';
 import { sound } from '../audio/Sound';
-import { PALETTE, SUPPLIES } from '../core/data';
+import { PALETTE, SUPPLIES, threatOf, THREATS } from '../core/data';
 import { session } from '../core/session';
 import { Globe } from '../fx/Globe';
 import type { Journey, ReplicantSummary } from '../net/store';
@@ -358,6 +358,7 @@ export class StarMapScene extends Phaser.Scene {
       people.length ? `VESSELS: ${people.join(', ').toUpperCase()}` : 'NO VESSELS',
       husk ? 'YOUR HUSK WAITS HERE' : 'NO HUSK OF YOURS',
       material ? `MAKES ${(SIGNATURE.names[material] ?? material).toUpperCase()}` : '',
+      madeWorlds(star).some((p) => p.planetIndex === planet) ? THREATS.words[threatOf(def.id)?.kind ?? (Object.keys(def.enemies).length && !def.shy ? 'creatures' : 'calm')] : '',
       sp.real ? 'CONFIRMED BY ASTRONOMERS' : 'UNCHARTED',
     ].filter(Boolean);
     const guide = this.d.guide?.star === star && this.d.guide.planet === planet;

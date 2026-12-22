@@ -486,6 +486,13 @@ class SoundEngine {
     }
   }
 
+  /** A gust of a storm (src/entities/Storm.ts): a long swell of wind, k 0..1 how hard. */
+  gust(k: number) {
+    if (!this.ready('gust', 500)) return;
+    this.noise(1.6, { type: 'bandpass', freq: 380, to: 760, q: 1.1, vol: 0.09 * k, attack: 0.5 });
+    this.noise(1.2, { type: 'highpass', freq: 2600, to: 4200, vol: 0.02 * k, attack: 0.4 });
+  }
+
   /** A material reaches you, under the pickup chime: a tink (iron), a bubble (hydrogen), a sprinkle (salt), a glass
    * ping (quartz), a small warm bong (copper). */
   pickup(kind: string) {

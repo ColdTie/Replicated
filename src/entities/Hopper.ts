@@ -53,7 +53,7 @@ export class Hopper implements Enemy {
     if (this.state === 'dead') return;
     const p = this.scene.player;
     const dist = Math.hypot(p.x - this.x, p.y - this.y);
-    const shy = this.scene.planet.shy;
+    const shy = this.scene.planet.shy && !this.def.bold;
     this.aggressive = p.alive && !p.locked && dist < this.def.senseRange && !this.scene.playerSafe && !shy;
     this.body.velocity.scale(0.8);
 
@@ -158,7 +158,7 @@ export class Hopper implements Enemy {
     this.scene.fx.debris(x, y - 5, 12);
     this.scene.onEnemyKilled(this);
     this.scene.time.delayedCall(110, () => {
-      for (let i = 0; i < (this.def.drops.ember ?? 0); i++) this.scene.spawnShard(x, y, dir);
+      this.scene.dropLoot(this.def.drops, x, y, dir);
     });
     this.scene.tweens.add({
       targets: this.sprite, alpha: 0, scaleX: 0.2, scaleY: 1.6, duration: 240, ease: 'Quad.easeOut',

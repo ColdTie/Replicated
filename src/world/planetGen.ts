@@ -2,7 +2,7 @@
 // town at the landing site (src/world/town.ts) kept open: no rock, water, ruins, creatures or crystals on it.
 import type { PlanetDef } from '../core/data';
 import { fbm, mulberry32, randInt, type Rng } from '../core/rng';
-import { BEACON, ITEMS, MANNY } from '../core/data';
+import { BEACON, ITEMS, MANNY, threatOf } from '../core/data';
 import { TOWN_TUNING, layoutTown, townMask, type Town } from './town';
 
 export const enum Cell { Void = 0, Floor = 1, Rock = 2, Ruin = 3, Water = 4 }
@@ -34,7 +34,7 @@ export interface PlanetMap {
   /** Iron ore and hydrogen vents, then salt blooms, quartz and copper ore (items.json), tile coords; their node indexes
    * follow the crystals' (iron and hydrogen first, so older saves keep theirs) */
   ores: (Point & { kind: 'iron' | 'hydrogen' | 'salt' | 'quartz' | 'copper' | 'soundglass' | 'tidelignin' | 'own' })[];
-  enemies: { type: string; x: number; y: number }[];
+  enemies: { type: string; x: number; y: number; threat?: boolean }[];
   decor: { frame: number; x: number; y: number }[]; // pixel coords (feet)
   glows: { x: number; y: number; kind: 'door' | 'mushroom' | 'machine' }[];
   /** Big y-sorted props (trees, towers) in pixel coords (feet) */
@@ -525,6 +525,18 @@ export function generatePlanet(def: PlanetDef, seed = def.seed): PlanetMap {
         if (!pair.every((f) => free(f.x, f.y))) continue;
         for (const f of pair) ores.push({ ...f, kind: 'own' });
         k++;
+      }
+    }
+    // 17. The creatures of the world's threat (threats.json), out in the wilds, with a rng of their own and placed last
+    const threat = threatOf(def.id);
+    if (threat?.enemies) {
+      const r10 = mulberry32(seed ^ 0x7e4a);
+      for (const [type, count] of Object.entries(threat.enemies)) {
+        for (let k = 0, attempt = 0; k < count && attempt < 4000; attempt++) {
+          const x = randInt(r10, 3, w - 4), y = randInt(r10, 3, h - 4);
+          if (Math.hypot(x - cx, y - cy) < 16 || !free(x, y) || !townFar(x, y, keep.creatures) || !farFrom(x, y, enemies, 7)) continue;
+          enemies.push({ type, x, y, threat: true }); k++;
+        }
       }
     }
     // grass and pebbles under a node give way to it
