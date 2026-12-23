@@ -7,6 +7,7 @@ import { sound } from '../audio/Sound';
 import { PALETTE, type PlanetDef } from '../core/data';
 import { session } from '../core/session';
 import { Globe } from '../fx/Globe';
+import { rememberedLook } from '../fx/remembered';
 import type { Journey } from '../net/store';
 import { formatDuration, planetFor, starById } from '../world/galaxy';
 import { planetAt } from '../world/system';
@@ -118,8 +119,10 @@ export class TravelScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-SPACE', () => this.skip());
     this.input.keyboard?.on('keydown-ENTER', () => this.skip());
 
+    if (session.memory) rememberedLook(this, 90);
     if (this.depart) this.playDeparture();
     sound.setNight(1);
+    sound.setMemory(!!session.memory);
     sound.setWorld('space');
   }
 

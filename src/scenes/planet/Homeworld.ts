@@ -172,24 +172,27 @@ export class Homeworld {
     });
   }
 
-  /** A Vessel held asleep and handed over: the new player wakes in it where it slept (no scan, no word). */
+  /** A Vessel held asleep and handed over, the beginning remembered: it wakes where it slept, celebrated (Awakening). */
   playHeldWake() {
     const s = this.s, pl = s.player;
     pl.locked = true;
     pl.light.active = false;
     pl.sprite.setTint(0x6a7096);
-    s.cameras.main.fadeIn(HOMEWORLD.intro.fadeMs, 24, 20, 37);
-    s.time.delayedCall(HOMEWORLD.intro.fadeMs, () => this.wake());
+    s.awakening.play(() => this.flicker(), () => this.nameSelf(), () => this.begin(true));
   }
 
   /** The visor flickers on: dark, flash, dark, on. A Vessel without a name of its own names itself; then the game
    * begins and Thales walks to his unfinished work. */
   private wake() {
+    this.flicker();
+    this.s.time.delayedCall(HOMEWORLD.intro.flickerMs + 120, () => void this.nameSelf().then(() => this.begin()));
+  }
+
+  private flicker() {
     const s = this.s, pl = s.player;
     sound.wake();
     const steps = [[0, 0], [140, 0], [260, 1], [360, 0], [HOMEWORLD.intro.flickerMs, 1]];
     for (const [t, v] of steps) s.time.delayedCall(t, () => { pl.light.active = v > 0.5; if (v > 0.5) pl.sprite.clearTint(); });
-    s.time.delayedCall(HOMEWORLD.intro.flickerMs + 120, () => void this.nameSelf().then(() => this.begin()));
   }
 
   /** Its first wake: who it is. The profile and the row take the name (an empty answer keeps the given one). */
@@ -210,7 +213,8 @@ export class Homeworld {
     this.s.mindLog.push({ t: this.s.mindClock, text: `The new Vessel named itself ${name}` });
   }
 
-  private begin() {
+  /** named: the title card already showed its name. */
+  private begin(named = false) {
     const s = this.s, pl = s.player;
     {
       squash(s, pl.sprite, 1.3, 0.75, 140);
@@ -220,9 +224,9 @@ export class Homeworld {
       s.saver.markAwake();
       s.homecoming.remember();
       s.tutorial.begin();
-      s.game.events.emit('titlecard', s.planet.name, s.planet.subtitle);
+      if (!named) s.game.events.emit('titlecard', s.planet.name, s.planet.subtitle);
       const th = this.thales;
-      if (th) s.time.delayedCall(900, () => { th.hold = false; th.home = this.post(); });
+      if (th && !named) s.time.delayedCall(900, () => { th.hold = false; th.home = this.post(); });
     }
   }
 }

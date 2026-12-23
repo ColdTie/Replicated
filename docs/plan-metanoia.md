@@ -1,7 +1,7 @@
 # One Metanoia: the plan (2026-10-28, revised 2026-10-29)
 
 Steve's direction for making Vessels, joining and playing together. The story side is in `story/STORY.md` (Copying,
-The memory, Joining, Names, One Metanoia, Bases, the Vessel menu). Step 1 is built; the rest is not.
+The memory, Joining, Names, One Metanoia, Bases, the Vessel menu). Steps 1 to 3 are built; the rest is not.
 Steps run in order; each ships on its own, verified (build, `npm test`, a playtest of its own, screenshots).
 
 ## Decided (Steve, 2026-10-28 and 2026-10-29)
@@ -58,7 +58,12 @@ One-time invites with emailed sign-in links were built first and dropped the sam
 Database: migrations 0020 and 0021 (`family_links`, `family_link()`, `join_family()`, `wake_held()`,
 `private.replace_family_link()`). Test: `tools/playtest-family.mjs`.
 
-## Step 3: the memory and the awakening
+## Step 3: the memory and the awakening (built 2026-12-23)
+
+As built: `src/core/memory.ts` (a `LocalStore` of its own per Vessel, `replicated.memory.<id>`, which takes the place of
+the session's store until the memory ends), `src/scenes/planet/Awakening.ts`, `src/fx/remembered.ts`,
+`src/data/memory.json`. No database change: `traits.woke` and `traits.heard` carry the news. SKIP MEMORY asks once
+(WAKE NOW?). A Vessel also wakes with the Cems aboard, as the beginning leaves it.
 
 - A new player's first login plays the memory: the beginning (`Tutorial.ts`, as it is) on a private copy of the
   homeworld at its founding and on Gliese 12 b, saved only on that device (its own `LocalStore` key), so nothing in the

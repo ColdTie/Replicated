@@ -44,6 +44,10 @@ async function device() {
   await page.waitForTimeout(600);
   await page.screenshot({ path: 'screenshots/home-cards.png' });
   await page.mouse.click(566, 294);
+  // the beginning is remembered first (playtest-memory): SKIP MEMORY, twice
+  await page.waitForFunction(() => !!window.__session.memory && !!window.__scene?.player && window.__scene.planet.star === 'lhs-1140', null, { timeout: 40000 }).catch(() => fail('no memory before the waking'));
+  await page.waitForTimeout(1200);
+  await page.mouse.click(828, 22); await page.waitForTimeout(400); await page.mouse.click(828, 22);
   await page.waitForFunction(() => /WHO ARE YOU/.test(document.querySelector('.ov form')?.textContent ?? ''), null, { timeout: 40000 }).catch(() => fail('the new player was not asked its name'));
   await page.type('.ov input', 'Wren'); await page.click('.ov button');
   await page.waitForFunction(() => !window.__scene.player.locked, null, { timeout: 8000 }).catch(() => fail('the new player stays locked'));

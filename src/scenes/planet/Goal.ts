@@ -30,7 +30,7 @@ export class GoalKeeper {
   reset() { this.goal = null; this.step = null; this.vessels = []; this.ready = false; this.nextAt = 0; this.shown = ''; }
 
   private get here() { return { star: this.s.planet.star, planet: this.s.planet.planetIndex }; }
-  private get on() { return !this.s.visit && !this.s.shot && !this.s.tutorial.active && !!session.replicant?.traits.awake; }
+  private get on() { return !this.s.visit && !this.s.shot && !session.memory && !this.s.tutorial.active && !!session.replicant?.traits.awake; }
 
   /** The galaxy's worlds and Vessels have been read: the goal can be worked out. */
   async load() {

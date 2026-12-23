@@ -49,6 +49,9 @@ import { BEACONS, mailSeconds, planetFor, starById } from '../world/galaxy';
 import { Departure } from './planet/Departure';
 import { Link } from './planet/Link';
 import { Homeworld } from './planet/Homeworld';
+import { Awakening, WAKING_GOLD } from './planet/Awakening';
+import { isWaking } from '../core/memory';
+import { rememberedLook } from '../fx/remembered';
 import { Tutorial } from './planet/Tutorial';
 import { GoalKeeper } from './planet/Goal';
 import { WakeChoice, type WakeOrHold } from '../ui/wakeChoice';
@@ -237,6 +240,7 @@ export class PlanetScene extends Phaser.Scene {
   readonly trade = new Trade(this);
   readonly linker = new Link(this);
   readonly homeworld = new Homeworld(this);
+  readonly awakening = new Awakening(this);
   readonly tutorial = new Tutorial(this);
   readonly goals = new GoalKeeper(this);
   /** the maker's choice over the Replicator (wake or hold) while it is open */
@@ -285,6 +289,8 @@ export class PlanetScene extends Phaser.Scene {
     this.player = undefined as unknown as Player;
     this.pending = { embers: 0, nodes: {} };
     this.hands.reset();
+    this.talker.reset();
+    this.awakening.reset();
     this.hatchRing = undefined;
     this.hatchDwell = 0;
     this.homecoming.reset();
@@ -316,7 +322,10 @@ export class PlanetScene extends Phaser.Scene {
   create() {
     // Loading the planet save is async; build the world once it arrives.
     this.loadT0 = performance.now();
-    this.cameras.main.setBackgroundColor(PALETTE[25]);
+    // (a new player's Vessel wakes out of the gold its memory ended in)
+    const waking = !!session.replicant && isWaking(session.replicant) && !this.visit && !this.shot;
+    this.cameras.main.setBackgroundColor(waking ? WAKING_GOLD : PALETTE[25]);
+    sound.setMemory(!!session.memory);
     const save = this.preloadSave().catch(() => this.preloadSave())
       .catch((e) => { console.warn('planet load failed, playing without saving', e); this.loadFailed = true; return null; });
     const npcs = this.loadNpcs().catch(() => this.loadNpcs())
@@ -364,6 +373,7 @@ export class PlanetScene extends Phaser.Scene {
   private build(save: PlanetSave | null, npcRows: ReplicantSave[] = []) {
     const tSaved = performance.now();
     npcRows = birthOrder(npcRows);
+    this.cameras.main.setBackgroundColor(PALETTE[25]);
     session.planet = save;
     const p = this.planet;
     this.map = generatePlanet(p, this.seed ?? p.seed);
@@ -578,6 +588,9 @@ export class PlanetScene extends Phaser.Scene {
       const old = vignette.texture.key, key = vignetteFor(this);
       if (key !== old) { vignette.setTexture(key); this.textures.remove(old); }
     });
+
+    if (session.memory) rememberedLook(this, DEPTH.vignette + 1);
+    void this.awakening.news();
 
     this.game.events.emit('embers', this.embers);
     this.saver.setupSaving();
@@ -1319,6 +1332,7 @@ export class PlanetScene extends Phaser.Scene {
     this.warren.refreshHatch();
     sound.birth();
     npc.playBirth(() => this.floatName(npc));
+    this.awakening.born(npc);
     const st = session.store;
     if (!st || this.shot) { npc.data.id = row.id; saved?.(); return npc; }
     const { id, ...fresh } = row;
