@@ -4,6 +4,7 @@ import { PALETTE } from '../core/data';
 import { session } from '../core/session';
 import { onPress, touch } from '../input/Controls';
 import { sound } from '../audio/Sound';
+import MEMORY from '../data/memory.json';
 import { TalkBox } from '../ui/dialogue';
 import { onScreenSize } from '../core/viewport';
 import { idleAlpha, ink } from '../ui/ink';
@@ -147,6 +148,10 @@ export class UIScene extends Phaser.Scene {
     onPress(this, ['M'], toggleSound);
     const onSpeaker = (p: Phaser.Input.Pointer) => p.x > this.scale.width - 26 && p.y < 22;
 
+    // In a memory (src/core/memory.ts): a way out of it beside the speaker, on a second tap
+    const skip = session.memory ? this.memorySkip() : undefined;
+    const onSkip = (p: Phaser.Input.Pointer) => !!skip && p.y < 22 && Math.abs(p.x - skip.x) < 40;
+
     const fps = new URLSearchParams(location.search).has('fps') ? this.add.bitmapText(0, 6, 'pixel', '').setTint(PALETTE[11]) : undefined;
     if (fps) this.time.addEvent({ delay: 500, loop: true, callback: () => fps.setText(String(Math.round(this.game.loop.actualFps))) });
 
@@ -155,6 +160,7 @@ export class UIScene extends Phaser.Scene {
       this.actionBtn.setX(w - 52);
       this.talkBtn.setX(w - 52 - 46);
       speaker.setX(w - 16);
+      skip?.setX(w - 66);
       fps?.setX(w - 40);
       this.talkBox.relayout();
       const dx = (w - this.centredW) / 2; // widths are even: a whole pixel
@@ -167,6 +173,7 @@ export class UIScene extends Phaser.Scene {
       // a menu over the world (the star map, the designs, the husk vault) takes its own taps and clicks: they must not
       // also swing or interact in the world once it closes
       if (MENUS.some((k) => this.scene.isActive(k))) return;
+      if (skip && onSkip(p)) { skip.emit('tapped'); return; }
       // the talk box is open: a tap or a click turns the page (or taps REPLY), nothing else
       if (this.talking) {
         if (this.talkBox.hitReply(p.x, p.y)) touch.replyQueued = true;
@@ -254,6 +261,21 @@ export class UIScene extends Phaser.Scene {
 
   update(time: number, dt: number) {
     this.talkBox.update(time, dt);
+  }
+
+  /** SKIP MEMORY: the first tap asks, a second within a moment wakes the Vessel. */
+  private memorySkip() {
+    const S = MEMORY.skip, word = this.add.bitmapText(0, 0, 'pixel', S.word).setOrigin(0.5).setTint(PALETTE[20]);
+    const box = this.add.rectangle(0, 0, 76, 15, PALETTE[24], 0.75).setStrokeStyle(1, PALETTE[10], 0.8);
+    const c = this.add.container(0, 11, [box, word]);
+    let sure = 0;
+    c.on('tapped', () => {
+      if (this.time.now < sure) { (this.scene.get('planet') as unknown as { awakening: { endMemory(): void } }).awakening.endMemory(); return; }
+      sure = this.time.now + S.sureMs;
+      word.setText(S.sure).setTint(PALETTE[11]);
+      this.time.delayedCall(S.sureMs, () => { if (this.time.now >= sure - 20) word.setText(S.word).setTint(PALETTE[20]); });
+    });
+    return c;
   }
 
   /** The talk box opened or closed: taps turn its pages, the touch controls step aside. */

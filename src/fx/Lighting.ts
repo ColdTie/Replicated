@@ -36,6 +36,8 @@ export class Lighting {
   private t = 0;
   /** every lamp's strength under the ambient color now (lampStrength) */
   private lamp = 1;
+  /** every light swelling for a moment (flare): how far, and how long is left of how long */
+  private swell = { k: 0, left: 0, ms: 1 };
 
   constructor(private scene: Phaser.Scene, private ambient: number, private depth: number) {
     this.lamp = lampStrength(ambient);
@@ -71,12 +73,17 @@ export class Lighting {
     this.lamp = lampStrength(c);
   }
 
+  /** Every light swells by `k` of itself and settles again. */
+  flare(k: number, ms: number) { this.swell = { k, left: ms, ms }; }
+
   remove(l: Light) {
     this.lights.delete(l);
   }
 
   update(dt: number) {
     this.t += dt / 1000;
+    this.swell.left = Math.max(0, this.swell.left - dt);
+    const up = this.swell.left ? 1 + this.swell.k * Math.sin(Math.PI * Math.pow(1 - this.swell.left / this.swell.ms, 0.5)) : 1;
     const cam = this.scene.cameras.main;
     const vx = cam.worldView.x, vy = cam.worldView.y, vw = cam.worldView.width, vh = cam.worldView.height;
     this.rt.clear();
@@ -85,11 +92,11 @@ export class Lighting {
       if (!l.active || l.intensity <= 0) continue;
       if (l.x + l.radius < vx || l.x - l.radius > vx + vw || l.y + l.radius < vy || l.y - l.radius > vy + vh) continue;
       const f = l.flicker ? 1 - l.flicker * (0.5 + 0.5 * Math.sin(this.t * 2.3 + (l.phase ?? 0)) * Math.sin(this.t * 3.7 + (l.phase ?? 0) * 2)) : 1;
-      const scale = (l.radius * 2) / 128;
+      const scale = (l.radius * 2 * up) / 128;
       this.rt.stamp('light', undefined, Math.round(l.x - vx) + M, Math.round(l.y - vy) + M, {
         scale,
         tint: l.color,
-        alpha: Math.min(1, l.intensity * f) * this.lamp,
+        alpha: Math.min(1, l.intensity * f * up) * Math.min(1, this.lamp * up),
         blendMode: Phaser.BlendModes.ADD,
       });
     }

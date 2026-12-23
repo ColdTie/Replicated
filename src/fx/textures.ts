@@ -60,6 +60,20 @@ export function makeVignette(scene: Phaser.Scene, w: number, h: number, key = 'v
   });
 }
 
+/** A wide, smooth edge of one color: nothing until `from` (0 the center .. 1 the corner), `alpha` at the corners. */
+export function makeSoftEdge(scene: Phaser.Scene, key: string, w: number, h: number, color: number, from: number, alpha: number) {
+  const [r, g, b] = rgb(color);
+  canvasTexture(scene, key, w, h, (img) => {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const d = Math.hypot((x - w / 2) / (w / 2), (y - h / 2) / (h / 2)) / Math.SQRT2;
+      const v = Math.min(1, Math.max(0, (d - from) / (1 - from)));
+      const i = (y * w + x) * 4;
+      img.data[i] = r; img.data[i + 1] = g; img.data[i + 2] = b;
+      img.data[i + 3] = Math.round(Math.min(1, v * v * (3 - 2 * v) + (dither(x, y) - 0.5) / 24) * alpha * 255);
+    }
+  });
+}
+
 /** The vignette for the game's size now (one texture per size, made the first time it is needed). */
 export function vignetteFor(scene: Phaser.Scene) {
   const { width: w, height: h } = scene.scale;

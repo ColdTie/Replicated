@@ -216,6 +216,19 @@ export class Talk {
     else if ((raw.attack || raw.interact) && !box.advance()) this.closeTalk();
   }
 
+  /** Ends a talk where it stands: a scripted word's onClose never comes. */
+  drop() {
+    if (this.talk) this.talk.script = undefined;
+    this.closeTalk();
+  }
+
+  /** A new world (the scene is made once and starts again): nothing said in the last one is still open. */
+  reset() {
+    this.s.game.events.off('tell', this.onTell, this);
+    this.talk = null; this.talkable = null; this.talkClosedAt = -Infinity;
+    this.afterTalk.clear();
+  }
+
   closeTalk() {
     const t = this.talk;
     if (!t) return;

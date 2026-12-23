@@ -1,0 +1,11 @@
+{
+  "_doc": "The memory and the awakening (story/STORY.md The memory; docs/plan-metanoia.md Step 3; src/core/memory.ts, src/scenes/planet/Awakening.ts, src/fx/remembered.ts). A new player who picks a Vessel held asleep first remembers the beginning (tutorial.json) in a save of its own on that device, so nothing in the shared galaxy moves; then the Vessel wakes for real where its maker made it. look: the gold wash multiplied over the world (wash, a color), the soft gold edge (edge, a palette index; edgeAlpha at the corners; from: where it begins, 0 the center .. 1 the corner), breathing by breathe over breatheMs. sound: everything passes a low filter at lowpassHz and plays at gain. skip: the words of the button at the top right, and of the second tap that means it (sureMs to give it). fade: the color it fades to and from (a palette index), out and in ms; endAfterMs: how long the last title card stands before the fade. waking (after the fade in): bloomMs until it blooms fully grown, nameMs until it is asked who it is; flare: how far every light of the town swells (k, a share) and for how long (ms). gather: the Vessels here that walk over: at most max, from as far as fromPx (nearer ones walk; those farther start startPx away while the screen is still gold), into a ring ringPx round it, and stay stayMs. born: the same, smaller, for a copy that steps out awake (only those within fromPx come). news: wakings of other players told on a landing, at most max, not older than days, the first after afterMs, everyMs apart.",
+  "look": { "wash": "ffe2ac", "edge": 10, "edgeAlpha": 0.4, "from": 0.42, "breathe": 0.18, "breatheMs": 5200 },
+  "sound": { "lowpassHz": 1300, "gain": 0.6 },
+  "skip": { "word": "SKIP MEMORY", "sure": "WAKE NOW?", "sureMs": 3000 },
+  "fade": { "color": 11, "out": 1500, "in": 2200, "endAfterMs": 3600 },
+  "waking": { "bloomMs": 1500, "nameMs": 4600, "flare": { "k": 0.9, "ms": 2600 } },
+  "gather": { "max": 8, "fromPx": 4000, "startPx": 90, "ringPx": 34, "stayMs": 16000 },
+  "born": { "flare": { "k": 0.45, "ms": 1400 }, "max": 6, "fromPx": 260, "ringPx": 26, "stayMs": 7000 },
+  "news": { "max": 3, "days": 14, "afterMs": 6000, "everyMs": 3900 }
+}

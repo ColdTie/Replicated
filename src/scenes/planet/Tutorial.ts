@@ -7,6 +7,7 @@ import { planetFor } from '../../world/galaxy';
 import type { Light } from '../../fx/Lighting';
 import HOMEWORLD from '../../data/homeworld.json';
 import TUT from '../../data/tutorial.json';
+import MEMORY from '../../data/memory.json';
 import type { PlanetScene } from '../PlanetScene';
 import { ink } from '../../ui/ink';
 
@@ -137,7 +138,13 @@ export class Tutorial {
     this.save();
     this.grow(5);
     this.hideWisp();
-    const card = () => this.s.game.events.emit('titlecard', 'THE STARS ARE OPEN', 'GO FAR, AND COME HOME SOMETIMES');
+    const card = () => {
+      this.s.game.events.emit('titlecard', 'THE STARS ARE OPEN', 'GO FAR, AND COME HOME SOMETIMES');
+      // remembered to its end: the Vessel wakes
+      if (!session.memory) return;
+      this.s.player.locked = true;
+      this.s.time.delayedCall(MEMORY.fade.endAfterMs, () => this.s.awakening.endMemory());
+    };
     this.s.time.delayedCall(2200, () => { if (this.s.homeworld.thales) this.queue('open', card); else card(); });
   }
 

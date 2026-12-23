@@ -23,8 +23,9 @@ try {
   const ruins = await ev(()=>{const s=window.__scene; return {walls: s.map.cells.filter(c=>c===3).length};});
   log('ruins', JSON.stringify(ruins));
   if (ruins.walls) errors.push('ruins still on the world');
-  // keyboard: dash + combo
-  await ev(()=>{const s=window.__scene; const c=s.map.base.center; s.player.setPosition(c.x, c.y+40);});
+  // keyboard: dash + combo (from the east of the square: a dash west from its middle can end in the husk vault's
+  // doorway, and standing there a moment goes down)
+  await ev(()=>{const s=window.__scene; const c=s.map.base.center; s.player.setPosition(c.x+70, c.y+40);});
   const x0 = await ev(()=>window.__scene.player.x);
   await page.keyboard.press('ShiftLeft'); await page.waitForTimeout(800);
   log('dash moved', Math.round(await ev(()=>window.__scene.player.x) - x0), 'dashUntil set', await ev(()=>window.__scene.player.dashUntil>0));

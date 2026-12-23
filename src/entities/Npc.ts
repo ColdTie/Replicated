@@ -54,6 +54,8 @@ export class Npc {
   private seek: { who?: Npc; player?: boolean } | null = null;
   private nextSeek = 0;
   private visitWith?: Npc;
+  /** called to someone's waking: whom to face there, how long to stay (Awakening) */
+  private called: { face: Pt; ms: number } | null = null;
   /** hop height, added on top of the walking position */
   z = 0;
   /** where it lives: the yard of its lot in the town (px); strolls and crystal trips start from here */
@@ -323,6 +325,7 @@ export class Npc {
           else if (this.chore) { this.state = 'chore'; this.swings = 0; this.until = time; }
           else if (this.descent) { const d = this.descent; this.descent = null; this.scene.warren.enter(this, d.task, d.room); return; }
           else if (this.job) { this.state = 'hammer'; this.swings = 0; this.until = time; this.scene.village.showGhost(this.job, 0); }
+          else if (this.called) { this.state = 'visit'; this.until = time + this.called.ms; this.sprite.setFlipX(this.called.face.x < this.x); this.called = null; this.hop(); }
           else if (this.seek) this.arriveVisit(time);
           else { this.state = 'idle'; this.until = time + 800 + Math.random() * 2500; }
         } else if (!this.target) {
@@ -330,6 +333,7 @@ export class Npc {
           if (this.descent) { this.scene.warren.release(this); this.descent = null; }
           this.chore = null;
           this.seek = null;
+          this.called = null;
           this.state = 'idle';
         }
         break;
@@ -620,6 +624,19 @@ export class Npc {
 
   private endVisit() { this.visitWith = undefined; }
 
+  /** Drops what it was doing and walks to `to`, to stand there a while and look at `face`: someone wakes. */
+  come(to: Pt, face: Pt, ms: number) {
+    if (this.state === 'born' || this.state === 'below' || this.blank || this.held || this.state === 'talk') return;
+    if (this.job) { this.scene.village.release(this.job); this.job = null; }
+    if (this.descent) { this.scene.warren.release(this); this.descent = null; }
+    if (this.carried) { this.carried.destroy(); this.carried = undefined; }
+    this.mineAt = null; this.chore = null; this.seek = null;
+    this.endVisit();
+    this.called = { face, ms };
+    this.target = to;
+    this.state = 'walk';
+  }
+
   /** Go and do something by hand (cut a tree, take a build down). Drops whatever it was doing. */
   startChore(c: Chore) {
     if (this.state === 'born' || this.state === 'below' || this.blank || this.state === 'talk') return false;
@@ -748,7 +765,8 @@ export class Npc {
   sing(text: string, opts: { silent?: boolean; harmony?: boolean; notes?: string } = {}) {
     if (this.state === 'below') { this.scene.warren.view?.sing(this, text, opts); return; } // sung down in the warren
     // its own talk box is open: the box has its voice (a wake that lands mid-talk would sing and float its words over it)
-    if (this.state === 'talk') return;
+    // ... or a new player is waking, or its name stands over the world
+    if (this.state === 'talk' || this.scene.awakening.hush) return;
     const sc = this.scene;
     const p = sc.player;
     const dp = Math.hypot(p.x - this.x, p.y - this.y);

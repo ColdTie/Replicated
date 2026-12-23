@@ -163,8 +163,12 @@ try {
   if (cards !== 2) fail(`the home screen does not show exactly the two Vessels (${cards} cards)`);
   // the second card (the new player's)
   await page.mouse.click(566, 294);
-  await page.waitForFunction(() => !!window.__scene?.player, null, { timeout: 30000 });
-  await page.waitForSelector('.ov input', { timeout: 15000 }).catch(() => fail('the new player was not asked its name'));
+  // the beginning is remembered first (playtest-memory): SKIP MEMORY, twice
+  await page.waitForFunction(() => !!window.__session.memory && !!window.__scene?.player, null, { timeout: 30000 });
+  await page.waitForTimeout(1200);
+  await page.mouse.click(828, 22); await page.waitForTimeout(400); await page.mouse.click(828, 22);
+  await page.waitForFunction(() => !window.__session.memory && !!window.__scene?.player, null, { timeout: 30000 });
+  await page.waitForSelector('.ov input', { timeout: 30000 }).catch(() => fail('the new player was not asked its name'));
   const first = await ev(() => ({ who: window.__session.replicant.id, locked: window.__scene.player.locked }));
   if (first.who !== held.id) fail('the new player did not wake in the held Vessel');
   await page.type('.ov input', 'Wren');

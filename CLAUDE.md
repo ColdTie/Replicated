@@ -227,6 +227,11 @@ src/world/garden.ts      seeds in the warren's planters (Ember Gold's wish, 2026
                          planter, in its color); planet_states.data.plants by the planter's id (plant / tend_plant)
 src/entities/Chips.ts    the Nous Chips (since 2026-10-28): printed by the Cems on their bed, a finished one lies glowing
                          there until someone walks onto it, then it is carried (traits.chips) until a Replicator spends it
+src/data/memory.json     the memory and the awakening: the gold look, the softened sound, SKIP's words, fades, who gathers, the news
+src/core/memory.ts       the memory: the beginning in a save of its own on this device (LocalStore, one key per Vessel) for a
+                         new player's Vessel, before it wakes; remember() swaps the session, session.memory is the real one
+src/scenes/planet/Awakening.ts the memory's end, a new player's waking, a born copy's welcome, the news of other wakings
+src/fx/remembered.ts     the gold wash and breathing gold edge over a memory (the planet, the trip)
 src/entities/Replication.ts a Vessel being made at the Replicator: one chip and drift.json cost Ember; the maker is scanned
                          and free, the body rises beside the Replicator by the clock (also offline: planet_states.data
                          .replication, the row's id chosen up front so it is made once), printMs with the world's Cems
@@ -444,6 +449,7 @@ One JSON object per replicant, read by the game and the mind alike. Every key is
 | state | `chips` | Nous Chips carried (designs.json nouschip): the Replicator spends one on every new Vessel |
 | state | `unnamed` | a player's Vessel that has not named itself yet: it is asked at its first wake |
 | state | `handedBy` | the replicant that awakened this one with a Spark (it was a copy) |
+| state | `woke`, `heard` | a player's Vessel: `{ at, star, planet }` of its first waking; the last waking of another player it was told of (ms) |
 | state | `cargo` | `{ material, n, from }` what the vessel's hold carries between worlds (supplies.json signature), or null |
 | state | `goods` | `{ from, to, items }` what the hold carries to a world that lacks it (planets.json lacks: the homeworld's copper and quartz, up to signature.lacksHold each), unloaded there; or null |
 | state | `tutorial` | `{ step, grown, printed, told, landed }` the beginning (Tutorial.ts): step wake / printer / designs / open, grown 0..5, the ids of designs printed toward opening the stars, Thales' words already said. Missing: no gate, nothing grown |
@@ -499,6 +505,9 @@ aboard among a field; Space skips the trip home; the Biolab's door changes them:
 time, the hold's culture carries the strain; all of it after a reload),
 `node --experimental-strip-types tools/design-preview.mjs [--cut 0.6] [--only id]` (every design in the world view and
 from four sides, with its volume, complexity, price and time -> `screenshots/designs.png`; one: `design-<id>.png`),
+`node tools/playtest-memory.mjs` (the memory of a held Vessel's player: the galaxy's save unchanged, softened, a reload goes on,
+also mid-flight, SKIP while Thales speaks and from underground, the waking on Earth grown with the copies round it, the
+name, the news told once, a born copy welcomed),
 `node tools/playtest-replicate.mjs` (no chip, no copy; the Nous Chip waits for the Supercomputer, is printed on the Cem
 bed and taken by walking onto it; with a chip WAKE or HOLD opens, Esc spends nothing, WAKE spends the chip and the Ember,
 the maker is free while the body prints with the Cems, nothing more begins meanwhile, the Vessel steps out once; a HOLD
@@ -627,6 +636,20 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
   workflow runs it too. After a merge, check that the Pages deploy itself passed.
 - `playtest-talk` checks that Glint faces the player whichever side a slow frame left it on (it failed in CI).
 
+### Session 35c (2026-12-23): the memory and the awakening (Steve: "Build the memory"; plan step 3)
+- A held Vessel's new player first plays the beginning as a **memory** (`src/core/memory.ts`, `memory.json`): a save of
+  its own on the device (`session.memory` holds the real store meanwhile; anything that must not be remembered reads
+  that), washed in gold, softened in sound, its body its own, no name asked. A reload goes on where it was, a flight
+  too. SKIP MEMORY (two taps) or the stars opening ends it: gold, then `HomeScene` takes the real session up again.
+- **The awakening** (`Awakening.ts`): out of the gold where its maker made it, fully grown, the stars open, the Cems
+  aboard; the lights swell (`Lighting.flare`), the copies walk over (`Npc.come`), a chord (`sound.awaken`), then WHO ARE
+  YOU? and its name on a title card. The other players read "<NAME> HAS WOKEN ON <WORLD>" on their next landing, once.
+  A copy that steps out awake is celebrated smaller.
+- PlanetScene and its parts are made once and start again: a talk left open went on in the next world (`Talk.reset`).
+- `playtest` failed about one run in two here (on `main` too): its dash ended in the husk vault's doorway. It starts
+  farther east now.
+- `tools/playtest-memory.mjs` (new). Next: step 4, the Vessel menu.
+
 ### Session 35b (2026-12-22): the family link (Steve: "we dont need [passwords] yet. Lets make it so anyone can log in to anyone elses", "Build family link")
 - Built first as one-time invites with emailed sign-in links; Steve did not want the mail set-up they need, so they
   were replaced before they were published (migration 0020 applied, 0021 takes most of it back).
@@ -639,7 +662,7 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
   picking that wakes it (`wake_held`: its profile, once) and it names itself. PLAY AS SOMEONE ELSE (HERE page) goes back
   to the cards. GIVE in the journal is gone. `ensure_family_galaxy` makes no new galaxies.
 - Linda and Freya's old galaxy is in `backup_20261222` and removed (`supabase/manual/2026-12-22_retire_old_galaxy.sql`).
-- `tools/playtest-family.mjs` (new; the cloud's answers are played by the test). Next: step 3, the memory.
+- `tools/playtest-family.mjs` (new; the cloud's answers are played by the test).
 
 ### Session 34 (2026-12-07): a bare world is work, not a view (Steve: "Go ahead and make those changes")
 - **What was seen:** the copies spread to Chimewater, Lanternreef, Saltglint, Cinder Sounding and Rootmere, but four of

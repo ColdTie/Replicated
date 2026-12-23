@@ -29,6 +29,10 @@ export interface ReplicantSave {
     chips?: number;
     /** handed over: the replicant whose Spark awakened this one as a player of its own */
     handedBy?: string;
+    /** a player's Vessel: when and where it first woke, celebrated (src/scenes/planet/Awakening.ts); heard: the last such
+     * waking of another player this one was told of (ms) */
+    woke?: { at: number; star: string; planet: number };
+    heard?: number;
     weary?: number; sleptAt?: number;
     /** born blank: grey, still, no name of its own until its first wake (the becoming) */
     blank?: boolean;
@@ -492,10 +496,9 @@ interface LocalDb {
 
 export class LocalStore implements GameStore {
   readonly mode = 'local' as const;
-  private key = 'replicated.local.v1';
   private db: LocalDb;
 
-  constructor(private persist = true) {
+  constructor(private persist = true, private key = 'replicated.local.v1') {
     let db: LocalDb | null = null;
     try { db = persist ? JSON.parse(localStorage.getItem(this.key) ?? 'null') : null; } catch { db = null; }
     this.db = { profiles: [], replicants: [], planets: {}, journeys: [], discovered: [...KNOWN_STARS], notes: [], mail: [], requests: [], ...(db ?? {}) };

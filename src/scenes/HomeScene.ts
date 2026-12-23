@@ -5,6 +5,8 @@ import Phaser from 'phaser';
 import { anim } from '../core/assets';
 import { PALETTE, PLAYER } from '../core/data';
 import { session } from '../core/session';
+import { remember } from '../core/memory';
+import { WAKING_GOLD } from './planet/Awakening';
 import { copyName } from '../core/drift';
 import HOMEWORLD from '../data/homeworld.json';
 import { makeSky, makeStars } from '../fx/textures';
@@ -24,6 +26,14 @@ export class HomeScene extends Phaser.Scene {
   constructor() { super('home'); }
 
   create() {
+    // the memory ended (src/scenes/planet/Awakening.ts endMemory): straight on to the real waking, out of its gold
+    const m = session.memory;
+    if (m?.done) {
+      this.cameras.main.setBackgroundColor(WAKING_GOLD);
+      this.status = this.add.bitmapText(this.scale.width / 2, this.scale.height - 18, 'pixel', '').setOrigin(0.5).setTint(PALETTE[24]);
+      void this.play(m.store, m.profile, true);
+      return;
+    }
     const { width: w, height: h } = this.scale;
     makeSky(this, 'sky.home', [0x181425, 0x262b44, 0x124e89], w, h);
     makeStars(this, 'stars.home', 160, 40, 42, PALETTE[18]);
@@ -179,16 +189,19 @@ export class HomeScene extends Phaser.Scene {
     return c;
   }
 
-  private async play(store: GameStore, profile: Profile) {
-    this.status.setText('WAKING UP...');
+  private async play(store: GameStore, profile: Profile, remembered = false) {
+    if (!remembered) this.status.setText('WAKING UP...');
     try {
       session.store = store;
       session.profile = profile;
       session.replicant = await store.loadReplicant(profile);
+      // a Vessel just handed over: it remembers the beginning first
+      if (!new URLSearchParams(location.search).has('shot')) await remember(store, profile, session.replicant, remembered);
     } catch (e) {
       console.warn(e);
       this.status.setText('COULD NOT LOAD - CHECK CONNECTION');
       this.picking = false;
+      if (remembered) { this.status.setText('COULD NOT LOAD - TAP TO TRY AGAIN'); this.input.once('pointerdown', () => void this.play(store, profile, true)); }
       return;
     }
     const params = new URLSearchParams(location.search);
@@ -202,7 +215,7 @@ export class HomeScene extends Phaser.Scene {
     }
     // Flying between stars: go to the ship (it lands by itself if it arrived while you were away)
     if (session.replicant.status === 'in_transit') {
-      const j = await store.activeJourney(session.replicant).catch(() => null);
+      const j = await session.store.activeJourney(session.replicant).catch(() => null);
       if (j) { this.scene.start('travel', { journey: j }); return; }
       session.replicant.status = 'active';
     }

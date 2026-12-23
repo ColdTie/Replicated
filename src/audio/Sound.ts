@@ -1,6 +1,7 @@
 // Procedural sound: every effect and the ambient music are synthesized with WebAudio, so there are no audio
 // files to download. The context starts on the first tap or key press (iOS requires a user gesture).
 import SOUND from '../data/sound.json';
+import MEMORY from '../data/memory.json';
 import TALK from '../data/talk.json';
 
 type Wave = OscillatorType;
@@ -96,6 +97,10 @@ class SoundEngine {
   /** the ambience bed playing, the world's own under any place you went into (the cave, the vault) */
   private bed: { id: string; stop: () => void } | null = null;
   private world = 'default';
+  /** remembering (src/data/memory.json sound): everything softer, the high end taken off */
+  private memory = false;
+  private loud!: GainNode;
+  private veil!: BiquadFilterNode;
   private places: string[] = [];
   private reverbSend!: GainNode;
   private noiseBuf!: AudioBuffer;
@@ -139,11 +144,12 @@ class SoundEngine {
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -20; comp.knee.value = 8; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.25;
       comp.connect(limiter);
-      const loud = ctx.createGain(); loud.gain.value = SOUND.loudness;
-      loud.connect(comp);
+      this.loud = ctx.createGain(); this.loud.connect(comp);
+      this.veil = ctx.createBiquadFilter(); this.veil.type = 'lowpass'; this.veil.connect(this.loud);
+      this.setMemory(this.memory);
       this.master = ctx.createGain();
       this.master.gain.value = this.muted ? 0 : SOUND.master;
-      this.master.connect(loud);
+      this.master.connect(this.veil);
       this.sfxBus = ctx.createGain(); this.sfxBus.gain.value = SOUND.sfx; this.sfxBus.connect(this.master);
       this.duckNode = ctx.createGain(); this.duckNode.connect(this.master);
       this.musicBus = ctx.createGain(); this.musicBus.gain.value = SOUND.music; this.musicBus.connect(this.duckNode);
@@ -183,6 +189,15 @@ class SoundEngine {
     this.muted = m;
     try { localStorage.setItem('mute', m ? '1' : '0'); } catch { /* storage blocked */ }
     if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : SOUND.master, this.ctx.currentTime, 0.05);
+  }
+
+  /** In a memory everything sounds from farther away. */
+  setMemory(on: boolean) {
+    this.memory = on;
+    if (!this.ctx || !this.veil) return;
+    const t = this.ctx.currentTime;
+    this.veil.frequency.setTargetAtTime(on ? MEMORY.sound.lowpassHz : this.ctx.sampleRate / 2, t, 0.4);
+    this.loud.gain.setTargetAtTime(SOUND.loudness * (on ? MEMORY.sound.gain : 1), t, 0.4);
   }
 
   setNight(n: number) { this.night = n; }
@@ -754,6 +769,20 @@ class SoundEngine {
     this.tone(110, 0.9, { type: 'sine', to: 220, vol: 0.09, attack: 0.15, delay: 0.05 });
     this.tone(165, 0.9, { type: 'triangle', to: 330, vol: 0.03, attack: 0.2, delay: 0.1 });
     [0, 7, 12, 16].forEach((s, i) => this.tone(midi(74 + s), 1.6, { type: 'sine', vol: 0.03, delay: 0.8 + i * 0.1, attack: 0.1, rev: 0.9 }));
+  }
+
+  /** A new player's Vessel awakened: attack, the town's lamps drawing breath; body, the tonic chord opening from the
+   * ground up over two octaves; tail, bells falling home to D and a long shimmer. All in the key (D major). */
+  awaken() {
+    if (!this.ready('awaken', 3000)) return;
+    this.noise(1.2, { type: 'bandpass', freq: 500, to: 3200, q: 0.7, vol: 0.035, attack: 0.9, rev: 0.9 });
+    this.tone(midi(38), 4.2, { type: 'sine', vol: 0.1, attack: 0.7, rev: 0.4 });
+    [50, 57, 62, 66, 69, 74].forEach((n, i) => this.tone(midi(n), 3.6, { type: i % 2 ? 'triangle' : 'sine', vol: 0.045, attack: 0.5, delay: 0.25 + i * 0.14, rev: 0.85 }));
+    [90, 86, 85, 81, 78, 74].forEach((n, i) => {
+      this.tone(midi(n), 1.6, { type: 'sine', vol: 0.026, delay: 1.5 + i * 0.2, rev: 0.95 });
+      this.tone(midi(n) * 2.76, 0.3, { type: 'sine', vol: 0.005, delay: 1.5 + i * 0.2, rev: 0.95 });
+    });
+    this.noise(2.6, { type: 'highpass', freq: 6000, vol: 0.008, attack: 1, delay: 1.4, rev: 0.95 });
   }
 
   /**
