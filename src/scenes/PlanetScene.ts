@@ -107,9 +107,9 @@ export class PlanetScene extends Phaser.Scene {
     return [...this.network.filter((w) => w.star !== here.star || w.planet !== here.planet), here];
   }
   /** How long a letter from here takes to a Vessel at that star (light speed, the beacon lattice, the Cem Minds, the Relay Cairns). */
-  mailTo(star: string) {
+  mailTo(star: string, perLy = MIND.mailSecondsPerLy) {
     const net = this.netWorlds();
-    return mailSeconds(this.planet.star, star, this.litBeacons, MIND.mailSecondsPerLy, scutStars(net), relayStars(net), MIND.relay.hopLy, MIND.relay.secondsPerHop);
+    return mailSeconds(this.planet.star, star, this.litBeacons, perLy, scutStars(net), relayStars(net), MIND.relay.hopLy, MIND.relay.secondsPerHop);
   }
   /** The watches that came here through the Watchglass (src/core/network.ts). */
   sharedWatches() { return arrivedWatches({ star: this.planet.star, planet: this.planet.planetIndex }, this.netWorlds(), MIND.mailSecondsPerLy); }
@@ -261,6 +261,8 @@ export class PlanetScene extends Phaser.Scene {
   wake(npc: Npc) { return this.minds.wake(npc); }
   replayAway(items: AwayItem[]) { this.minds.replayAway(items); }
   chorus(force = false) { this.minds.chorus(force); }
+  /** the Vessel menu or the journal is up: standing on a doorway or a ring does nothing meanwhile */
+  get resting() { return this.minds.resting; }
   toggleJournal(tab?: JournalTab) { return this.minds.toggleJournal(tab); }
   talkTo(id: string, text: string) { return this.minds.talkTo(id, text); }
   giveTo(id: string) { this.minds.giveTo(id); }
@@ -960,12 +962,15 @@ export class PlanetScene extends Phaser.Scene {
     if (!this.player) return; // still loading the save
     sound.listen(this.player.x, this.player.y);
     dt = Math.min(dt, 50) * this.slow;
-    let input = this.talker.routeTalk(time, this.controls.read());
+    let raw = this.controls.read();
+    if (this.minds.resting) { this.minds.route(raw, dt); raw = NO_INPUT; }
+    else if (raw.menu && !this.talker.talk && !this.choice) { void this.minds.toggleMenu(); raw = NO_INPUT; }
+    let input = this.talker.routeTalk(time, raw);
     // wake or hold: the choice over the Replicator has the buttons
     if (this.choice) { this.choice.route(input, dt); input = NO_INPUT; }
     if (!this.stopped) {
       this.player.update(time, dt, input);
-      this.playerSafe = this.inTown(this.player.x, this.player.y);
+      this.playerSafe = this.minds.safe || this.inTown(this.player.x, this.player.y);
       if (!this.frozen) for (const e of this.enemies) e.update(time, dt);
       if (!this.frozen && !this.visit) this.storm?.update(time, dt);
       for (const s of this.shards) s.update(time, dt);
@@ -1167,7 +1172,7 @@ export class PlanetScene extends Phaser.Scene {
 
   /** Standing on the open hatch for a moment (warren.json hatchDwellMs) takes you down; crossing it never does. */
   private updateHatch(dt: number) {
-    const on = this.time.now > this.hatchReadyAt && this.player.alive && !this.player.locked && !this.talker.talk && !this.stopped && this.warren.playerOnHatch();
+    const on = this.time.now > this.hatchReadyAt && this.player.alive && !this.player.locked && !this.talker.talk && !this.resting && !this.stopped && this.warren.playerOnHatch();
     this.hatchDwell = on ? this.hatchDwell + dt : 0;
     this.hatchRing ??= this.add.graphics().setDepth(DEPTH.fx);
     this.hatchRing.clear();

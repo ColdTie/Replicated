@@ -69,7 +69,7 @@ export class MannyDock {
     this.light.intensity = lit ? 0.35 + 0.25 * pulse : 0.08;
     // the doorway: a moment standing in it takes you down (walking past never does)
     const p = this.scene.player;
-    const on = time > this.readyAt && !!p && p.alive && !p.locked && !this.scene.stopped && !this.scene.talker.talk && this.playerOnPad();
+    const on = time > this.readyAt && !!p && p.alive && !p.locked && !this.scene.stopped && !this.scene.talker.talk && !this.scene.resting && this.playerOnPad();
     this.dwell = on ? this.dwell + dt : 0;
     this.ring.clear();
     if (this.dwell) {

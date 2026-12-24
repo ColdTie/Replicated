@@ -395,7 +395,7 @@ export class Bioworks {
     const p = s.player, near = !!p && Math.hypot(p.x - c.x, p.y - c.y) < BIO.seed.readoutPx;
     g.readout.setAlpha(Phaser.Math.Clamp(g.readout.alpha + (near ? dt : -dt) / 250, 0, 1));
     if (near && time % 500 < dt) this.drawReadout();
-    const on = !!p && p.alive && !p.locked && !s.stopped && !s.talker.talk && this.playerOnGhost() && this.canSeed();
+    const on = !!p && p.alive && !p.locked && !s.stopped && !s.talker.talk && !s.resting && this.playerOnGhost() && this.canSeed();
     g.dwell = on ? g.dwell + dt : 0;
     this.ring?.clear();
     if (!g.dwell) return;
@@ -627,7 +627,7 @@ export class Bioworks {
     }
     const b = this.biolab;
     if (!b || !me.traits.wild || this.altering) { if (this.labDwell) { this.labDwell = 0; this.labRing?.clear(); } return; }
-    const on = p.alive && !p.locked && !s.stopped && !s.talker.talk && this.playerAtLab();
+    const on = p.alive && !p.locked && !s.stopped && !s.talker.talk && !s.resting && this.playerAtLab();
     this.labDwell = on ? this.labDwell + dt : 0;
     this.labRing ??= s.add.graphics().setDepth(6150);
     this.labRing.clear();
@@ -735,7 +735,7 @@ export class Bioworks {
     // the doorway: standing in it a moment opens the designs (walking past never does)
     const pl = s.player;
     if (this.mustLeave && !this.playerAtDoor()) this.mustLeave = false;
-    const on = time > this.readyAt && !this.mustLeave && !!pl && pl.alive && !pl.locked && !s.stopped && !s.talker.talk && this.playerAtDoor();
+    const on = time > this.readyAt && !this.mustLeave && !!pl && pl.alive && !pl.locked && !s.stopped && !s.talker.talk && !s.resting && this.playerAtDoor();
     this.dwell = on ? this.dwell + dt : 0;
     this.ring?.clear();
     if (!this.dwell) return;

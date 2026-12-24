@@ -1,7 +1,10 @@
 import Phaser from 'phaser';
 import { sound } from '../../audio/Sound';
 import { BUILDINGS, MIND, PALETTE, SUPPLIES, WARREN } from '../../core/data';
-import { closeJournal, journalOpen, openJournal, type JournalTab } from '../../ui/journal';
+import { chattingWith, closeJournal, journalOpen, openJournal, refreshChat, scrollJournal, stepJournalTab, writeInJournal, type JournalTab } from '../../ui/journal';
+import { chat } from '../../core/chat';
+import CHAT from '../../data/chat.json';
+import TRAVEL from '../../data/travel.json';
 import TALK from '../../data/talk.json';
 import { session } from '../../core/session';
 import { Npc } from '../../entities/Npc';
@@ -9,7 +12,7 @@ import { allRooms, describeWarren, restOf } from '../../world/warren';
 import type { AwayItem, LessonRow, MindContext, MindResult, PlantRow, ReplicantSummary } from '../../net/store';
 import { plantStage } from '../../world/garden';
 import type { PlanetScene } from '../PlanetScene';
-import { onPress } from '../../input/Controls';
+import { onPress, type InputFrame } from '../../input/Controls';
 import { TALK_GAP_MS, kitLists, quietMinds } from './shared';
 
 /**
@@ -40,11 +43,15 @@ export class Minds {
     const kb = this.s.input.keyboard;
     if (kb) {
       kb.addCapture('TAB');
-      onPress(this.s, ['TAB', 'I'], () => void this.toggleJournal());
+      onPress(this.s, ['TAB'], () => void this.toggleMenu());
+      onPress(this.s, ['I'], () => void this.toggleJournal());
     }
-    const onJournal = () => void this.toggleJournal();
+    this.opening = false; this.safeUntil = 0;
+    const onJournal = () => void this.toggleJournal(), onMenu = () => void this.toggleMenu();
     this.s.game.events.on('journal', onJournal);
-    this.s.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.s.game.events.off('journal', onJournal); closeJournal(); });
+    this.s.game.events.on('menu', onMenu);
+    this.s.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.s.game.events.off('journal', onJournal); this.s.game.events.off('menu', onMenu); closeJournal(); });
+    this.setupChat();
     if (params.has('chorus')) this.s.time.delayedCall(2500, () => this.chorus(true));
     if (params.has('sing')) this.s.time.delayedCall(1500, () => this.s.npcs[0]?.sing(MIND.canned.songs[0]));
     if (this.s.shot || this.s.visit) return;
@@ -430,10 +437,62 @@ export class Minds {
     }));
   }
 
-  /** Tab / I, or a tap on the corner label: the Metanoia (src/ui/journal.ts): every Vessel, your letters, the days,
-   * the wishes, this world. tab: open on that page. */
+  /** the menu is being read for (its pages come from the store): a second press takes it back */
+  private opening = false;
+  private safeUntil = 0;
+  /** the menu or the journal is up: your Vessel stands still, and nothing hurts it (nor for a moment after) */
+  get resting() { return this.opening || journalOpen(); }
+  get safe() { return this.resting || this.s.time.now < this.safeUntil; }
+
+  /** The players' chat (src/core/chat.ts), for a real player on a real world: not in a memory. */
+  private setupChat() {
+    const me = session.replicant, st = session.store, ev = this.s.game.events;
+    if (this.s.shot || !me || !st) return;
+    if (session.memory) { chat.stop(); return; }
+    chat.onChange = () => { refreshChat(); ev.emit('unread', chat.unread()); };
+    chat.onArrive = (m, from) => { if (!chattingWith(from.id)) ev.emit('said', from.name, PALETTE[from.traits.feature ?? 10], m.body); };
+    chat.begin(st, me);
+  }
+
+  /** While the menu is up the buttons are its own: Left / Right a page, Up / Down scroll, attack the line to write. */
+  route(input: InputFrame, dt: number) {
+    if (!journalOpen()) return;
+    if (input.cancel || input.menu) { closeJournal(); return; }
+    if (input.forward) stepJournalTab(1);
+    else if (input.back) stepJournalTab(-1);
+    if (Math.abs(input.y) > 0.3) scrollJournal(input.y * dt * 0.5);
+    if (input.attack) writeInJournal();
+  }
+
+  /** How long a chat message takes to a star: the travel scale (Steve, 2026-10-28), over the same links as letters. */
+  chatDelay(star: string) { return this.s.mailTo(star, TRAVEL.cruise.secondsPerLy); }
+
+  /** Tab, the button by the speaker, the gamepad's Select or Start: the Vessel menu (CHAT first when a word is new). */
+  toggleMenu() { return this.toggleJournal(chat.unread() ? 'chat' : 'vessels'); }
+
+  private async rename(name: string) {
+    const me = session.replicant, st = session.store;
+    if (!me || !st) return false;
+    try { await st.renameSelf(me, name); } catch (e) { console.warn('rename failed', e); return false; }
+    const was = me.name;
+    me.name = name;
+    me.traits.unnamed = false;
+    if (session.profile) session.profile.name = name;
+    this.s.announceLocation();
+    this.mindLog.push({ t: this.mindClock, text: `${was} is called ${name} now` });
+    return true;
+  }
+
+  /** I, or a tap on the corner label: the journal, a page of the same panel (src/ui/journal.ts): every Vessel, your
+   * letters, the days, the wishes, this world. tab: open on that page. */
   async toggleJournal(tab?: JournalTab) {
     if (journalOpen()) { closeJournal(); return; }
+    if (this.opening) { this.opening = false; return; }
+    this.opening = true;
+    try { await this.readJournal(tab); } catch (e) { console.warn('journal', e); } finally { this.opening = false; }
+  }
+
+  private async readJournal(tab?: JournalTab) {
     const st = session.store;
     const me = session.replicant;
     if (!st || !me) return;
@@ -445,14 +504,21 @@ export class Minds {
     const feelings: Record<string, string> = {};
     for (const n of this.s.npcs) feelings[n.data.id] = `${n.moodWord}${n.lowNeeds().length ? ': ' + n.lowNeeds().join(', ') : ''}`;
     const reopen = (t?: JournalTab) => { closeJournal(); return this.toggleJournal(t); };
+    if (!this.opening || this.s.launching || !this.s.sys.isActive() && !this.s.sys.isPaused()) return; // taken back, or the world was left meanwhile
     const actions = {
+      delay: (star: string) => this.chatDelay(star),
+      say: async (id: string, text: string) => {
+        const to = chat.people.find((r) => r.id === id);
+        try { if (!to) return false; await chat.send(me, id, text, this.chatDelay(to.star_id)); return true; } catch (e) { console.warn('chat failed', e); return false; }
+      },
+      rename: session.memory || this.s.visit ? undefined : async (name: string) => { const ok = await this.rename(name); if (ok) void reopen('vessels'); return ok; },
       talk: (id: string, text: string) => void this.talkTo(id, text),
       give: (id: string) => this.giveTo(id),
       changePlayer: () => void Promise.all([this.s.saver.flushPlanet(), this.s.saver.saveReplicant()]).finally(() => location.reload()),
       otherGoal: () => { this.s.goals.skip(); this.s.goals.update(Infinity); void reopen(); },
       vote: (id: string, against: boolean | null) => { void st.voteWish(id, { id: me.id, name: me.name }, against).catch((e) => console.warn('vote', e)).then(() => reopen('wishes')); },
     };
-    openJournal({ family, quiet: quietMinds(health), spend: spent === null ? undefined : { usd: spent, cap: MIND.budget.dailyUsd }, sparks: this.s.visit ? 0 : me.traits.sparks ?? 0, place: this.s.placeLabel,
+    openJournal({ onClose: () => { this.safeUntil = this.s.time.now + CHAT.graceMs; for (const x of [this.s, this.s.scene.get('warren')]) x?.input?.keyboard?.resetKeys(); this.s.controls.clear(); }, family, quiet: quietMinds(health), spend: spent === null ? undefined : { usd: spent, cap: MIND.budget.dailyUsd }, sparks: this.s.visit ? 0 : me.traits.sparks ?? 0, place: this.s.placeLabel,
       me: { id: me.id, name: me.name, star: this.s.planet.star, planet: this.s.planet.planetIndex }, all, copies: this.s.npcs.map((n) => n.data), journal: j, shared, feelings, actions, tab, goal: this.s.goals.words(),
       buildings: this.s.buildings.describe(nameOf), archive: this.s.archive, loom: this.s.loom, cemwright: this.s.cemwright, sharedWatches: this.s.sharedWatches(), pulse: this.s.pulse(), almanac: this.s.almanac(), orrery: this.s.orrery(), lessons: lessonLines(this.s.lessons), garden: gardenLines(this.s.plants), warren: this.s.warren.data.rooms.length ? describeWarren(this.s.warren.data, null, nameOf) : [], supplies: this.s.npcs.length ? this.s.warren.describeSupplies() : undefined, shortages: this.s.warren.shortages() });
   }

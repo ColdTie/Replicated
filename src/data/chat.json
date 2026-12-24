@@ -1,0 +1,10 @@
+{
+  "_doc": "The chat between players (the Vessel menu's CHAT page, src/core/chat.ts). A message crosses space at the travel scale (travel.json cruise.secondsPerLy), at once on the same world, over the same links as letters. pollMs: how often messages are looked for without the live channel's word; openPollMs: the same while the page is open; peopleMs: how often the list of Vessels is read again; keep: messages kept in view; max: letters in one message; toastMs: how long an arrived message stays on the screen; graceMs: how long you stay safe after closing the menu.",
+  "pollMs": 15000,
+  "openPollMs": 4000,
+  "peopleMs": 60000,
+  "keep": 100,
+  "max": 200,
+  "toastMs": 7000,
+  "graceMs": 1200
+}
