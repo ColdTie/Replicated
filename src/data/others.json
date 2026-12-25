@@ -1,0 +1,16 @@
+{
+  "_doc": "Seeing each other (src/scenes/planet/Others.ts, docs/plan-metanoia.md step 5). nearMs / farMs: how often you say where you are while you move, with another player within farPx / farther; stillMs: how often when nothing changes; copiesMs: how often the game that runs the copies says where they are; copiesAllMs: all of them, changed or not; goneMs: silence after which a player is gone; joinMs: how long a newcomer lets those already here go first; helloMs: how often you ask who is here while alone; lerpMs: the shortest and longest glide between two words of where someone is; snapPx: farther than this they are put there at once; takeMs: two who took the same thing within this both reached for it.",
+  "nearMs": 180,
+  "farMs": 1000,
+  "farPx": 420,
+  "stillMs": 2000,
+  "copiesMs": 330,
+  "copiesAllMs": 5000,
+  "goneMs": 7000,
+  "joinMs": 3000,
+  "helloMs": 20000,
+  "lerpMs": [120, 600],
+  "snapPx": 140,
+  "takeMs": 5000,
+  "light": 70
+}

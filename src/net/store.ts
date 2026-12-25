@@ -7,6 +7,7 @@ import { PARTS } from '../core/body';
 import TRAVEL from '../data/travel.json';
 import { distanceLy, travelMs } from '../world/galaxy';
 import type { NetWorld } from '../core/network';
+import { applyPatch, type Patch } from '../core/merge';
 
 export interface Profile {
   id: string;
@@ -133,6 +134,8 @@ export interface PlanetData {
   label?: string; biome?: string;
   /** what the copies did in their away wakes, until the game takes it (take_mind_queue) */
   awayQueue?: AwayItem[];
+  /** the last saves merged in (GameStore.mergePlanet), so none is applied twice */
+  ops?: string[];
   nodes?: Record<string, NodeState>;
   /** When the copies' offline gathering was last counted (ms epoch) */
   npcTick?: number;
@@ -391,8 +394,25 @@ export interface MindHealth { lastOkAt: string | null; failuresSinceOk: number; 
 /** The family link (src/scenes/HomeScene.ts ?family=): a device that opens it can play every Vessel. */
 export const familyUrl = (code: string) => `${location.origin}${location.pathname}?family=${encodeURIComponent(code)}`;
 
+export interface LiveEvents {
+  playing(ids: string[]): void;
+  chat(): void;
+  /** this Vessel was opened on another device after this one: that one plays it now */
+  taken(): void;
+}
+
 /** The galaxy's live channel: said() tells the others a message was sent. */
 export interface LiveLink { said(): void; close(): void }
+
+/** A world's live channel (migration 0023; src/scenes/planet/Others.ts): `id` names this device on it. */
+export interface WorldLink { readonly id: string; send(ev: string, data: unknown): void; close(): void }
+export interface WorldEvents {
+  message(from: string, ev: string, data: unknown): void;
+  /** connected (again): what was said meanwhile is lost */
+  up(): void;
+}
+/** This page, on the live channels. */
+export const DEVICE = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 export interface GameStore {
   readonly mode: 'cloud' | 'local';
@@ -444,7 +464,9 @@ export interface GameStore {
   chat(meId: string, others: string[], limit: number): Promise<Letter[]>;
   /** Joins the galaxy's live channel (migration 0022) as this Vessel: who is playing now, and a word whenever someone
    * sent a chat message. Null on this device's storage. */
-  live(meId: string, on: { playing(ids: string[]): void; chat(): void }): Promise<LiveLink | null>;
+  live(meId: string, on: LiveEvents): Promise<LiveLink | null>;
+  /** Joins a world's live channel; null where it cannot. */
+  world(star: string, planetIndex: number, on: WorldEvents): Promise<WorldLink | null>;
   /** Takes (returns and clears) what the copies here did in their away wakes (migration 0010). */
   takeMindQueue(star: string, planetIndex: number): Promise<AwayItem[]>;
   /** A player's voice on a wish for the game: for (false), against (true), or none (null). One voice per Vessel. */
@@ -466,6 +488,9 @@ export interface GameStore {
   renameSelf(r: ReplicantSave, name: string): Promise<void>;
   /** Atomic: adds emberDelta to the shared pool, merges node states, replaces structures if given. */
   applyPlanetDelta(star: string, planetIndex: number, emberDelta: number, data: PlanetData): Promise<PlanetSave | null>;
+  /** One save (src/core/merge.ts): the Ember difference and what changed, applied to the world as it is saved by now.
+   * `op` names it: sent again after its answer was lost, it is not applied twice. Returns the world as it then is. */
+  mergePlanet(star: string, planetIndex: number, op: string, emberDelta: number, patch: Patch): Promise<PlanetSave | null>;
   signOut(): Promise<void>;
 }
 
@@ -506,17 +531,32 @@ interface LocalDb {
 
 export class LocalStore implements GameStore {
   readonly mode = 'local' as const;
-  private db: LocalDb;
+  private data!: LocalDb;
+  /** what this page last read or wrote */
+  private raw: string | null = null;
 
   constructor(private persist = true, private key = 'replicated.local.v1') {
+    this.raw = this.stored();
+    this.read();
+  }
+
+  private stored() { try { return this.persist ? localStorage.getItem(this.key) : null; } catch { return null; } }
+  private read() {
     let db: LocalDb | null = null;
-    try { db = persist ? JSON.parse(localStorage.getItem(this.key) ?? 'null') : null; } catch { db = null; }
-    this.db = { profiles: [], replicants: [], planets: {}, journeys: [], discovered: [...KNOWN_STARS], notes: [], mail: [], requests: [], ...(db ?? {}) };
+    try { db = JSON.parse(this.raw ?? 'null'); } catch { db = null; }
+    this.data = { profiles: [], replicants: [], planets: {}, journeys: [], discovered: [...KNOWN_STARS], notes: [], mail: [], requests: [], ...(db ?? {}) };
+  }
+  /** Everything saved, read again when another tab has written since. */
+  private get db(): LocalDb {
+    const now = this.stored();
+    if (now !== null && now !== this.raw) { this.raw = now; this.read(); }
+    return this.data;
   }
 
   /** No model on this device: a canned mind that still keeps notes and writes letters, so the game can be played
    * and tested offline. */
   async mindTick(replicantId: string, ctx: MindContext) {
+    if (ctx.talk) await new Promise((r) => setTimeout(r, 900)); // a moment to gather its words
     const me = this.db.replicants.find((r) => r.id === replicantId);
     if (!me) return null;
     const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
@@ -524,8 +564,7 @@ export class LocalStore implements GameStore {
     const now = Date.now();
     const tell = (text: string) => { me.traits.tell = { text, at: now }; actions.push({ type: 'tell', body: text, at: now }); };
     if (ctx.talk) {
-      // the original walked up to talk: a moment to gather its words, then an answer (and nothing else)
-      await new Promise((r) => setTimeout(r, 900));
+      // the original walked up to talk: an answer (and nothing else)
       tell(ctx.talk.said ? pick(MIND.canned.answers) : pick(MIND.canned.tells));
       const received = this.db.mail.filter((m) => m.to_replicant === me.id && !m.read_at && Date.parse(m.arrives_at) <= now);
       for (const m of received) m.read_at = new Date(now).toISOString();
@@ -610,7 +649,24 @@ export class LocalStore implements GameStore {
     return this.db.mail.filter((m) => (m.from_replicant === meId && others.includes(m.to_replicant ?? '')) || (m.to_replicant === meId && others.includes(m.from_replicant ?? ''))).slice(0, limit);
   }
 
-  async live() { return null; }
+  async live(meId: string, on: LiveEvents) {
+    if (!this.persist) return null;
+    // only the question whether this Vessel is open in another tab: the newest one has it
+    const ch = new BroadcastChannel(`${this.key}:vessel:${meId}`);
+    ch.onmessage = () => on.taken();
+    ch.postMessage(1);
+    return { said: () => undefined, close: () => ch.close() };
+  }
+
+  /** Other tabs of this browser on the same world. */
+  async world(star: string, planetIndex: number, on: WorldEvents) {
+    if (!this.persist) return null;
+    const ch = new BroadcastChannel(`${this.key}:world:${star}:${planetIndex}`);
+    ch.onmessage = (e) => on.message(e.data.f, e.data.e, e.data.d);
+    setTimeout(() => on.up(), 0);
+    let open = true;
+    return { id: DEVICE, send: (e: string, d: unknown) => { if (open) ch.postMessage({ f: DEVICE, e, d }); }, close: () => { open = false; ch.close(); } };
+  }
 
   async sharedJournal(limit: number) { return (this.db.entries ?? []).slice(0, limit); }
 
@@ -625,7 +681,7 @@ export class LocalStore implements GameStore {
 
   private flush() {
     if (!this.persist) return;
-    try { localStorage.setItem(this.key, JSON.stringify(this.db)); } catch { /* storage full or blocked */ }
+    try { const s = JSON.stringify(this.data); localStorage.setItem(this.key, s); this.raw = s; } catch { /* storage full or blocked */ }
   }
 
   async listProfiles() { return [...this.db.profiles].sort((a, b) => a.sort - b.sort); }
@@ -745,6 +801,19 @@ export class LocalStore implements GameStore {
     // every other top-level key replaces the stored value (same as the apply_planet_delta RPC)
     for (const [k, v] of Object.entries(data)) if (k !== 'nodes' && v !== undefined) (cur.data as Record<string, unknown>)[k] = v;
     this.flush();
+    return structuredClone(cur);
+  }
+
+  async mergePlanet(star: string, planetIndex: number, op: string, emberDelta: number, patch: Patch) {
+    const cur = this.db.planets[`${star}:${planetIndex}`];
+    if (!cur) return null;
+    const ops = cur.data.ops ?? [];
+    if (!ops.includes(op)) {
+      cur.embers = Math.max(0, cur.embers + emberDelta);
+      cur.data = applyPatch(cur.data, patch);
+      cur.data.ops = [...ops, op].slice(-20);
+      this.flush();
+    }
     return structuredClone(cur);
   }
 
@@ -1005,6 +1074,14 @@ export class CloudStore implements GameStore {
     return (row as PlanetSave[] | null)?.[0] ?? null;
   }
 
+  async mergePlanet(star: string, planetIndex: number, op: string, emberDelta: number, patch: Patch) {
+    const { data: row, error } = await this.sb.rpc('merge_planet_state', {
+      p_galaxy: this.galaxyId, p_star: star, p_index: planetIndex, p_op: op, p_embers: emberDelta, p_patch: patch,
+    });
+    if (error) throw error;
+    return (row as PlanetSave[] | null)?.[0] ?? null;
+  }
+
   async mindSpend() {
     const { data, error } = await this.sb.rpc('mind_spend_today', { p_galaxy: this.galaxyId });
     return error ? null : Number(data ?? 0);
@@ -1089,13 +1166,40 @@ export class CloudStore implements GameStore {
     return (data ?? []) as Letter[];
   }
 
-  async live(meId: string, on: { playing(ids: string[]): void; chat(): void }) {
+  async live(meId: string, on: LiveEvents) {
     await this.sb.realtime.setAuth();
     const ch = this.sb.channel(`galaxy:${this.galaxyId}`, { config: { private: true, presence: { key: meId } } });
-    ch.on('presence', { event: 'sync' }, () => on.playing(Object.keys(ch.presenceState())))
+    // every device says when it opened its Vessel; the newest of one Vessel's plays it (by order, not by clock: a
+    // device puts itself after those it finds there)
+    let since = 0, taken = false;
+    const mine = () => ((ch.presenceState()[meId] ?? []) as unknown as { dev?: string; since?: number }[]).filter((p) => p.dev && p.dev !== DEVICE);
+    const announce = () => { if (!since) { since = Math.max(Date.now(), ...mine().map((p) => (p.since ?? 0) + 1)); void ch.track({ dev: DEVICE, since }); } };
+    let joined = 0;
+    ch.on('presence', { event: 'sync' }, () => {
+      on.playing(Object.keys(ch.presenceState()));
+      announce();
+      if (!taken && mine().some((p) => (p.since ?? 0) > since || (p.since === since && p.dev! > DEVICE))) { taken = true; on.taken(); }
+    })
       .on('broadcast', { event: 'chat' }, () => on.chat())
-      .subscribe((status) => { if (status === 'SUBSCRIBED') void ch.track({}); else on.playing([]); });
-    return { said: () => void ch.send({ type: 'broadcast', event: 'chat', payload: {} }), close: () => void this.sb.removeChannel(ch) };
+      .subscribe((status) => {
+        window.clearTimeout(joined);
+        if (status !== 'SUBSCRIBED') { on.playing([]); return; }
+        if (since) void ch.track({ dev: DEVICE, since }); else joined = window.setTimeout(announce, 1500);
+      });
+    return { said: () => void ch.send({ type: 'broadcast', event: 'chat', payload: {} }), close: () => { window.clearTimeout(joined); void this.sb.removeChannel(ch); } };
+  }
+
+  async world(star: string, planetIndex: number, on: WorldEvents) {
+    await this.sb.realtime.setAuth();
+    const ch = this.sb.channel(`world:${this.galaxyId}:${star}:${planetIndex}`, { config: { private: true, broadcast: { self: false } } });
+    let open = false;
+    ch.on('broadcast', { event: 'w' }, ({ payload: p }) => { if (p) on.message(String(p.f), String(p.e), p.d); })
+      .subscribe((status) => { open = status === 'SUBSCRIBED'; if (open) on.up(); });
+    return {
+      id: DEVICE,
+      send: (e: string, d: unknown) => { if (open) void ch.send({ type: 'broadcast', event: 'w', payload: { f: DEVICE, e, d } }); },
+      close: () => { open = false; void this.sb.removeChannel(ch); },
+    };
   }
 
   async sharedJournal(limit: number) {

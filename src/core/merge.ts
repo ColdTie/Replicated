@@ -26,7 +26,7 @@ const isUnion = (path: string[]) => path[0] === 'felled' || path[path.length - 1
 const isList = (path: string[]) => path.length === 1 ? path[0] === 'buildings' || path[0] === 'structures'
   : path[0] === 'warren' && path.length === 2 && (path[1] === 'rooms' || path[1] === 'items');
 /** What is merged key by key; anything else at the top of a world's save is one value, the last writer's. */
-const MERGED = ['supplies', 'buildings', 'structures', 'warren', 'town', 'felled', 'cembed', 'nodes'];
+export const MERGED = ['supplies', 'buildings', 'structures', 'warren', 'town', 'felled', 'cembed', 'nodes'];
 
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const round = (n: number) => Math.round(n * 1e4) / 1e4;

@@ -23,6 +23,9 @@ class Chat {
   /** a message has just reached you */
   onArrive?: (m: Letter, from: ReplicantSummary) => void;
 
+  /** this Vessel was opened on another device, which plays it now */
+  onTaken?: () => void;
+
   private store: GameStore | null = null;
   private me = '';
   private link: LiveLink | null = null;
@@ -40,7 +43,7 @@ class Chat {
     this.store = store; this.me = me.id;
     const run = ++this.run;
     void this.look(true).then(() => { if (run === this.run) for (const m of this.arrived()) this.told.add(m.id); });
-    void store.live(me.id, { playing: (ids) => { if (run !== this.run) return; this.playing = new Set(ids); this.onChange?.(); }, chat: () => { if (run === this.run) void this.look(); } })
+    void store.live(me.id, { playing: (ids) => { if (run !== this.run) return; this.playing = new Set(ids); this.onChange?.(); }, chat: () => { if (run === this.run) void this.look(); }, taken: () => { if (run === this.run) this.onTaken?.(); } })
       .then((l) => { if (run === this.run) this.link = l; else l?.close(); }).catch((e) => console.warn('live channel', e));
     this.timer = window.setInterval(() => this.tick(), 1000);
   }

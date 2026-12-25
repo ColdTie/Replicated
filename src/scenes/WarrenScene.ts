@@ -91,6 +91,7 @@ export class WarrenScene extends Phaser.Scene implements WarrenView {
   private cells!: Uint8Array;
   private floor!: Phaser.GameObjects.Image;
   private me!: Walker;
+  private peers = new Map<string, Walker>();
   private facing = 1;
   private dashUntil = 0;
   private dashReadyAt = 0;
@@ -140,6 +141,7 @@ export class WarrenScene extends Phaser.Scene implements WarrenView {
 
     for (const b of this.warren.below.values()) this.onArrive(b);
     this.warren.view = this;
+    this.peers.clear();
     sound.enterPlace('cave');
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => sound.leavePlace());
 
@@ -324,6 +326,37 @@ export class WarrenScene extends Phaser.Scene implements WarrenView {
 
   onItem(it: WarrenItem) { this.addItem(it, true); }
 
+  onGone(id: string) {
+    const e = this.items.get(id);
+    if (!e) return;
+    this.fx.dust(e.sprite.x, e.sprite.y, 5);
+    this.solid.delete(`${Math.floor(e.sprite.x / 16)},${Math.floor(e.sprite.y / 16) - 1}`);
+    e.sprite.destroy(); e.glow?.destroy(); e.plant?.destroy();
+    if (e.light) this.lighting.remove(e.light);
+    this.items.delete(id);
+  }
+
+  /** The other players down here with you. */
+  private updateOthers(moving: boolean) {
+    const o = this.host.others;
+    o.below(this.me.x, this.me.y, this.facing < 0, moving);
+    o.tick();
+    const here = o.underground;
+    for (const [dev, w] of this.peers) if (!here.some((p) => p.dev === dev)) { this.fx.dust(w.x, w.y + 2, 4); w.destroy(); this.peers.delete(dev); }
+    for (const p of here) {
+      let w = this.peers.get(p.dev);
+      if (!w) {
+        const t = p.who.traits;
+        w = new Walker(this, p.x, p.y, p.who as unknown as ReplicantSave, PALETTE[t.trail ?? t.feature ?? 10], 0xffe2b8, 60);
+        this.peers.set(p.dev, w);
+      }
+      w.x = p.x; w.y = p.y;
+      w.sprite.setFlipX(p.me.f);
+      w.play(p.me.m ? 'walk' : 'idle');
+      w.sync();
+    }
+  }
+
   onArrive(b: Below) {
     const npc = b.npc;
     if (this.copies.has(npc)) return;
@@ -438,6 +471,8 @@ export class WarrenScene extends Phaser.Scene implements WarrenView {
       if (this.stepTimer > 270) { this.stepTimer = 0; sound.step('stone'); }
     }
     me.sync();
+
+    this.updateOthers(moving);
 
     // copies: walkers walk, sleepers breathe, singers' bubbles fade
     for (const v of this.copies.values()) {

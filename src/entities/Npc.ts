@@ -17,7 +17,9 @@ import { Gear } from './Gear';
 import type { BuildJob } from './Village';
 import type { BelowTask } from './Warren';
 import type { WarrenRoom } from '../net/store';
-import { squash, type Player } from './Player';
+import { squash } from './Player';
+import OTHERS from '../data/others.json';
+import type { CopyWord } from '../scenes/planet/Others';
 
 type State = 'idle' | 'walk' | 'mine' | 'carry' | 'greet' | 'born' | 'hammer' | 'chore' | 'below' | 'blank' | 'held' | 'visit' | 'talk';
 /** Something a copy decided to do with its hands: walk there, swing a few times, then it happens. */
@@ -82,6 +84,12 @@ export class Npc {
   /** walking pace from its temperament */
   get pace() { const p = this.temper?.pace; return p === 'slow' ? 0.85 : p === 'quick' ? 1.15 : 1; }
 
+  /** the row this copy becomes, while that row is still being written (data.id is 'pending' then) */
+  birthId?: string;
+  /** another player's game runs the copies here: this one only follows what it says (planet/Others.ts) */
+  puppet = false;
+  private glide: { from: Pt; to: Pt; t0: number; ms: number } | null = null;
+
   constructor(private scene: PlanetScene, readonly data: ReplicantSave, x: number, y: number) {
     this.x = x; this.y = y;
     const look = bodyFor(scene, data);
@@ -139,7 +147,7 @@ export class Npc {
     n.purpose = Math.max(0, n.purpose - hours / d.purpose);
     const soc = this.temper?.sociability;
     // on load the copies' away-time is counted before the original exists: no player yet means nobody near
-    const p = this.scene.player as Player | undefined;
+    const p = this.scene.others.nearest(this) as { x: number; y: number; alive: boolean } | undefined;
     const near = (!this.scene.visit && !!p?.alive && Math.hypot(p.x - this.x, p.y - this.y) < NEEDS.companyNearPx)
       || this.scene.npcs.some((o) => o !== this && !o.below && Math.hypot(o.x - this.x, o.y - this.y) < NEEDS.companyNearPx * 0.7);
     const rate = soc === 'solitary' ? 0.5 : soc === 'clingy' ? 1.5 : 1;
@@ -285,7 +293,8 @@ export class Npc {
   update(time: number, dt: number) {
     if (this.state === 'born' || this.state === 'blank' || this.state === 'held') { this.sync(); return; }
     if (this.state === 'below') return;
-    const p = this.scene.player;
+    if (this.puppet) { this.updatePuppet(time); return; }
+    const p = this.scene.others.nearest(this);
     const dp = Math.hypot(p.x - this.x, p.y - this.y);
 
     // say hello when you come close: turn, hop, chirp (a solitary copy waits for you to come closer)
@@ -417,6 +426,83 @@ export class Npc {
       this.scene.fx.sparks(this.x, this.y, this.trailColor, 1);
     }
     this.sync();
+  }
+
+  // --- run by another player's game ---
+
+  /** Handed to another player's game (on), or taken over from it: it drops what it was doing either way. */
+  setPuppet(on: boolean) {
+    if (on === this.puppet) return;
+    this.puppet = on;
+    this.glide = null;
+    this.drop();
+    this.target = null; this.afterGreet = 'idle';
+    if (['born', 'blank', 'held', 'below'].includes(this.state)) return;
+    if (this.state === 'talk' && this.scene.talker.talk?.npc === this) { this.talkResume = { state: 'idle', left: 800 }; return; }
+    this.state = 'idle';
+    this.until = this.scene.time.now + 400 + Math.random() * 1600;
+  }
+
+  /** Lets go of its work, its errand, whom it was going to and what it carries. */
+  private drop() {
+    if (this.job) { this.scene.village.release(this.job); this.job = null; }
+    if (this.descent) { this.scene.warren.release(this); this.descent = null; }
+    if (this.carried) { this.carried.destroy(); this.carried = undefined; }
+    this.mineAt = null; this.chore = null; this.seek = null; this.called = null;
+    this.endVisit();
+  }
+
+  /** What the game that runs it says it does now. */
+  follow([, x, y, state, left, task, where]: CopyWord) {
+    if (!this.puppet || this.state === 'born') return;
+    if (this.blank) { this.x = x; this.y = y; return; }
+    if (state === 'below') { this.glide = null; this.scene.warren.mirror(this, (task ?? 'idle') as BelowTask, where); return; }
+    if (state === 'blank' || state === 'held') return;
+    if (this.state === 'below') this.scene.warren.leave(this);
+    if (this.scene.talker.talk?.npc === this) return; // it stands with you
+    const t = performance.now(), far = Math.hypot(x - this.x, y - this.y) > OTHERS.snapPx;
+    if (far) { this.x = x; this.y = y; }
+    this.glide = { from: { x: this.x, y: this.y }, to: { x, y }, t0: t, ms: OTHERS.copiesMs * 1.15 };
+    const was = this.state;
+    this.state = state as State;
+    if (Math.abs(x - this.x) < 1) this.sprite.setFlipX(!!left); else this.sprite.setFlipX(x < this.x);
+    if (this.state === was) return;
+    if (this.state === 'greet') { this.hop(); sound.pet(); }
+    if (this.state === 'carry') this.carried ??= this.scene.add.image(this.x, this.y - 22, 'shard').setDepth(6090);
+    else if (this.carried) {
+      const c = this.carried, r = this.scene.replicatorSpot;
+      this.carried = undefined;
+      this.scene.tweens.add({ targets: c, x: r.x, y: r.y - 12, duration: 300, ease: 'Quad.easeIn', onComplete: () => c.destroy() });
+    }
+  }
+
+  private updatePuppet(time: number) {
+    const g = this.glide;
+    const k = g ? Math.min(1, (performance.now() - g.t0) / g.ms) : 1;
+    if (g) { this.x = g.from.x + (g.to.x - g.from.x) * k; this.y = g.from.y + (g.to.y - g.from.y) * k; }
+    const moving = !!g && k < 1 && Math.hypot(g.to.x - g.from.x, g.to.y - g.from.y) > 0.8;
+    if (this.state === 'mine' || this.state === 'hammer' || this.state === 'chore') {
+      if (time > this.until) {
+        this.until = time + VILLAGE.hammerMs;
+        this.sprite.play(anim(this.key, 'attack'), true);
+        this.scene.fx.sparks(this.x + (this.sprite.flipX ? -10 : 10), this.y - 6 - Math.random() * 6, PALETTE[10], 2);
+        sound.hit(false, { x: this.x, y: this.y });
+      }
+    } else {
+      const want = anim(this.key, moving ? 'walk' : 'idle');
+      if (this.sprite.anims.currentAnim?.key !== want) this.sprite.play(want);
+    }
+    const [lo, hi] = NEEDS.moodLight;
+    this.light.intensity = 0.75 * (lo + (hi - lo) * this.mood) * (1 - 0.3 * this.weary);
+    if (moving && time > this.nextSparkle) { this.nextSparkle = time + 160; this.scene.fx.sparks(this.x, this.y, this.trailColor, 1); }
+    this.sync();
+  }
+
+  /** Its needs as its row has them (the game that runs it keeps them). */
+  takeNeeds(t: ReplicantSave['traits']) {
+    const n = t.needs as { company?: number; purpose?: number } | undefined;
+    if (n) this.needs = { company: n.company ?? this.needs.company, purpose: n.purpose ?? this.needs.purpose };
+    this.weary = t.weary ?? this.weary;
   }
 
   private think(time: number) {
@@ -557,7 +643,7 @@ export class Npc {
     const hall = this.scene.buildings.gatheringSpot();
     const d = (p: Pt) => Math.hypot(p.x - this.x, p.y - this.y);
     const others = this.scene.npcs.filter((o) => o !== this && !o.below && d(o) < NEEDS.seek.reachPx && (o.state === 'idle' || o.state === 'walk' || o.state === 'greet' || o.state === 'visit'));
-    const p = this.scene.player;
+    const p = this.scene.others.nearest(this);
     let spot: Pt | null = null;
     if (hall) { spot = { x: hall.x + (Math.random() - 0.5) * 36, y: hall.y + 8 + Math.random() * 10 }; this.seek = {}; }
     else if (others.length) {
@@ -583,7 +669,7 @@ export class Npc {
     this.until = time + lo + Math.random() * (hi - lo);
     const who = s.who && this.scene.npcs.includes(s.who) ? s.who : undefined;
     if (who) { this.sprite.setFlipX(who.x < this.x); who.joinVisit(this, this.until); }
-    else if (s.player) this.sprite.setFlipX(this.scene.player.x < this.x);
+    else if (s.player) this.sprite.setFlipX(this.scene.others.nearest(this).x < this.x);
     else {
       // at the hall: turn toward whoever else is there
       const mate = this.scene.npcs.find((o) => o !== this && o.state === 'visit' && Math.hypot(o.x - this.x, o.y - this.y) < 60);
@@ -626,12 +712,9 @@ export class Npc {
 
   /** Drops what it was doing and walks to `to`, to stand there a while and look at `face`: someone wakes. */
   come(to: Pt, face: Pt, ms: number) {
+    if (this.puppet) { this.scene.others.ask('come', this.data.id, { to: { x: to.x, y: to.y }, face: { x: face.x, y: face.y }, ms }); return; }
     if (this.state === 'born' || this.state === 'below' || this.blank || this.held || this.state === 'talk') return;
-    if (this.job) { this.scene.village.release(this.job); this.job = null; }
-    if (this.descent) { this.scene.warren.release(this); this.descent = null; }
-    if (this.carried) { this.carried.destroy(); this.carried = undefined; }
-    this.mineAt = null; this.chore = null; this.seek = null;
-    this.endVisit();
+    this.drop();
     this.called = { face, ms };
     this.target = to;
     this.state = 'walk';
@@ -639,7 +722,7 @@ export class Npc {
 
   /** Go and do something by hand (cut a tree, take a build down). Drops whatever it was doing. */
   startChore(c: Chore) {
-    if (this.state === 'born' || this.state === 'below' || this.blank || this.state === 'talk') return false;
+    if (this.puppet || this.state === 'born' || this.state === 'below' || this.blank || this.state === 'talk') return false;
     if (this.job) { this.scene.village.release(this.job); this.job = null; }
     if (this.carried) { this.carried.destroy(); this.carried = undefined; }
     this.mineAt = null;
@@ -709,15 +792,16 @@ export class Npc {
   private hintShown = 0;
 
   /** The original stops to talk: it leaves what it was doing as it is, turns to face them, hops and chirps. */
-  startTalk() {
+  startTalk(who: Pt = this.scene.player) {
     if (this.state === 'born' || this.state === 'below' || this.blank || this.state === 'talk') return false;
     const now = this.scene.time.now;
     this.talkResume = { state: this.state, left: Math.max(0, this.until - now) };
     this.state = 'talk';
     // what it was saying out loud gives way to the talk box (the same voice twice, one over the other)
     this.bubbleUntil = 0;
-    this.sprite.setFlipX(this.scene.player.x < this.x);
+    this.sprite.setFlipX(who.x < this.x);
     this.sprite.play(anim(this.key, 'idle'), true);
+    if (this.puppet) { this.glide = null; this.scene.others.ask('talk', this.data.id); }
     this.hop();
     sound.pet();
     return true;
@@ -728,6 +812,7 @@ export class Npc {
     const r = this.talkResume;
     this.talkResume = null;
     if (this.state !== 'talk') return;
+    if (this.puppet) this.scene.others.ask('untalk', this.data.id);
     const now = this.scene.time.now;
     this.state = r?.state ?? 'idle';
     this.until = now + (r?.left ?? 800);
@@ -763,6 +848,7 @@ export class Npc {
    * bubble without the song (the chorus plays its own sound).
    */
   sing(text: string, opts: { silent?: boolean; harmony?: boolean; notes?: string } = {}) {
+    this.scene.others.sang(this, text, opts);
     if (this.state === 'below') { this.scene.warren.view?.sing(this, text, opts); return; } // sung down in the warren
     // its own talk box is open: the box has its voice (a wake that lands mid-talk would sing and float its words over it)
     // ... or a new player is waking, or its name stands over the world

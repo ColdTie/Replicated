@@ -112,13 +112,13 @@ export class Homeworld {
     const g = this.s.buildings?.list.find((x) => x.id === HOMEWORLD.goal);
     if (!g || g.built || g.vetoed) return;
     this.fed ??= g.paid;
-    if (!g.paid && time > this.nextFeed) {
+    if (!g.paid && !this.s.others.guest && time > this.nextFeed) {
       this.nextFeed = time + 600;
       if (!this.s.warren.shortage(g.cost)) this.s.buildings.fund(g);
     }
     if (!g.paid) return;
     if (!this.fed) { this.fed = true; this.feed(g, time); }
-    if (time > this.layAt) { this.layAt = time + HOMEWORLD.printer.layerMs; this.s.buildings.lay(g.id); }
+    if (time > this.layAt && !this.s.others.guest) { this.layAt = time + HOMEWORLD.printer.layerMs; this.s.buildings.lay(g.id); }
   }
 
   /** The supplies go in: each material flies from the store to the printer, which wakes with a swell. */
@@ -208,7 +208,7 @@ export class Homeworld {
     me.name = name;
     me.traits.unnamed = false;
     if (session.profile) session.profile.name = name;
-    try { await st?.renameSelf(me, name); } catch (e) { console.warn('rename failed', e); }
+    try { await st?.renameSelf(me, name); this.s.others.announce(); } catch (e) { console.warn('rename failed', e); }
     this.s.announceLocation();
     this.s.mindLog.push({ t: this.s.mindClock, text: `The new Vessel named itself ${name}` });
   }

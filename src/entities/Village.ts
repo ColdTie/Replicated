@@ -7,6 +7,7 @@
 import Phaser from 'phaser';
 import { anim } from '../core/assets';
 import { PALETTE, VILLAGE } from '../core/data';
+import { applyInto, idOf, type Patch } from '../core/merge';
 import { hashId } from '../world/system';
 import { slotFor } from '../world/town';
 import type { Light } from '../fx/Lighting';
@@ -113,7 +114,7 @@ export class Village {
   /** The Replicator (built by the player) is a structure too; keep one list for saves. */
   addStructure(s: StructureSave) {
     this.structures = [...this.structures.filter((x) => x.type !== s.type || s.type !== 'replicator'), s];
-    this.scene.pending.structures = this.structures;
+    this.save();
   }
 
   /** What this copy would like to build next, of what still fits: its own taste (from its id) weighs the project weights. */
@@ -183,7 +184,7 @@ export class Village {
     const save: StructureSave = { type: job.type, x: job.x, y: job.y, at: Date.now(), by: job.by, variant: job.variant, tint: job.tint };
     this.structures = [...this.structures, save];
     this.built.push(new Structure(this.scene, save, job.def, true));
-    this.scene.pending.structures = this.structures;
+    this.save();
     this.markWorkDirty();
   }
 
@@ -196,8 +197,31 @@ export class Village {
       this.structures = [...this.structures, save];
       this.scene.time.delayedCall(400 + k * 260, () => this.built.push(new Structure(this.scene, save, def, true)));
     }
-    this.scene.pending.structures = this.structures;
+    this.save();
     return true;
+  }
+
+  /** Written with the next flush (a copy: the list here goes on changing). */
+  private save() { this.scene.pending.structures = structuredClone(this.structures); }
+
+  /** Another player's game raised or took down something here. */
+  takeUp(p: Patch) {
+    const before = new Set(this.structures.map(idOf));
+    this.structures = applyInto(this.structures, p) as StructureSave[];
+    for (const s of this.structures) {
+      if (before.delete(idOf(s))) continue;
+      if (s.type === 'replicator') { if (!this.scene.base.built) this.scene.base.placeReplicator(true); continue; }
+      const def = PROJECTS[s.type];
+      if (def) this.built.push(new Structure(this.scene, s, def, true));
+    }
+    // what is left stood here before and is gone
+    for (const id of before) {
+      const i = this.built.findIndex((b) => idOf(b.save) === id);
+      if (i < 0) continue;
+      const [b] = this.built.splice(i, 1);
+      this.scene.fx.dust(b.save.x, b.save.y + 2, 10);
+      b.destroy();
+    }
   }
 
   /** A copy takes one of its builds down (never the Replicator). Returns what fell, or null. */
@@ -208,7 +232,7 @@ export class Village {
     const [s] = this.built.splice(i, 1);
     s.destroy();
     this.structures = this.structures.filter((x) => x !== save);
-    this.scene.pending.structures = this.structures;
+    this.save();
     this.scene.fx.dust(save.x, save.y + 2, 10);
     return save;
   }
