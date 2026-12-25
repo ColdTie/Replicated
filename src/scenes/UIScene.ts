@@ -8,6 +8,9 @@ import MEMORY from '../data/memory.json';
 import { TalkBox } from '../ui/dialogue';
 import { onScreenSize } from '../core/viewport';
 import { idleAlpha, ink } from '../ui/ink';
+import { chat } from '../core/chat';
+import CHAT from '../data/chat.json';
+import { normalize } from '../ui/talk';
 
 /** scenes that open over the world with their own buttons */
 const MENUS = ['starmap', 'designs', 'vault'];
@@ -45,6 +48,8 @@ export class UIScene extends Phaser.Scene {
   /** title cards and notices showing now, kept on the middle of the screen if the game's width changes under them */
   private centred = new Set<Phaser.GameObjects.BitmapText | Phaser.GameObjects.Graphics>();
   private centredW = 0;
+  /** what a player just said to you, top right (a tap on it opens the chat) */
+  private said?: Phaser.GameObjects.Container;
 
   constructor() { super('ui'); }
 
@@ -94,6 +99,8 @@ export class UIScene extends Phaser.Scene {
     this.game.events.on('notice', this.notice, this);
     this.game.events.on('perf', this.perf, this);
     this.game.events.on('talkable', this.onTalkable, this);
+    this.said = undefined;
+    this.game.events.on('said', this.onSaid, this);
     (this.scene.get('planet') as unknown as { announceLocation?: () => void }).announceLocation?.(); // the planet announced before this layer existed
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.game.events.off('embers', this.onEmbers, this);
@@ -106,6 +113,7 @@ export class UIScene extends Phaser.Scene {
       this.game.events.off('notice', this.notice, this);
       this.game.events.off('perf', this.perf, this);
       this.game.events.off('talkable', this.onTalkable, this);
+      this.game.events.off('said', this.onSaid, this);
     });
     this.goalBox = undefined;
     this.game.events.on('goal', this.showGoal, this);
@@ -148,6 +156,20 @@ export class UIScene extends Phaser.Scene {
     onPress(this, ['M'], toggleSound);
     const onSpeaker = (p: Phaser.Input.Pointer) => p.x > this.scale.width - 26 && p.y < 22;
 
+    // The Vessel menu (Tab): two small Vessels beside the speaker, a light on them while a message waits (not in a
+    // memory: its way out stands there)
+    const menuBtn = this.add.graphics().setY(5).setAlpha(0.6).setVisible(!session.memory && !!session.replicant);
+    const drawMenu = (unread: number) => {
+      menuBtn.clear().fillStyle(PALETTE[20]);
+      for (const [x, y] of [[0, 2], [6, 0]]) menuBtn.fillRect(x + 1, y, 3, 3).fillRect(x, y + 4, 5, 4);
+      if (unread) menuBtn.fillStyle(PALETTE[9]).fillRect(12, -2, 4, 4);
+      menuBtn.setAlpha(unread ? 1 : 0.6);
+    };
+    drawMenu(chat.unread());
+    this.game.events.on('unread', drawMenu);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off('unread', drawMenu));
+    const onMenuBtn = (p: Phaser.Input.Pointer) => menuBtn.visible && p.y < 22 && p.x > this.scale.width - 48 && p.x <= this.scale.width - 26;
+
     // In a memory (src/core/memory.ts): a way out of it beside the speaker, on a second tap
     const skip = session.memory ? this.memorySkip() : undefined;
     const onSkip = (p: Phaser.Input.Pointer) => !!skip && p.y < 22 && Math.abs(p.x - skip.x) < 40;
@@ -160,8 +182,10 @@ export class UIScene extends Phaser.Scene {
       this.actionBtn.setX(w - 52);
       this.talkBtn.setX(w - 52 - 46);
       speaker.setX(w - 16);
+      menuBtn.setX(w - 40);
+      this.said?.setX(w - 8);
       skip?.setX(w - 66);
-      fps?.setX(w - 40);
+      fps?.setX(w - 70);
       this.talkBox.relayout();
       const dx = (w - this.centredW) / 2; // widths are even: a whole pixel
       this.centredW = w;
@@ -173,6 +197,8 @@ export class UIScene extends Phaser.Scene {
       // a menu over the world (the star map, the designs, the husk vault) takes its own taps and clicks: they must not
       // also swing or interact in the world once it closes
       if (MENUS.some((k) => this.scene.isActive(k))) return;
+      const s = this.said;
+      if (!this.talking && (onMenuBtn(p) || s && p.x > s.x - s.width && p.x < s.x && p.y > s.y && p.y < s.y + s.height)) { this.dropSaid(); this.game.events.emit('menu'); return; }
       if (skip && onSkip(p)) { skip.emit('tapped'); return; }
       // the talk box is open: a tap or a click turns the page (or taps REPLY), nothing else
       if (this.talking) {
@@ -354,6 +380,27 @@ export class UIScene extends Phaser.Scene {
     });
     if (who.length > 7) items.push(ink(this.add.bitmapText(7, 11 + 7 * 9, 'pixel', `+${who.length - 7}`).setTint(PALETTE[21])));
     this.location = this.add.container(7, 19, items).setAlpha(0.7).setDepth(10);
+  }
+
+  /** A player's words have reached you: their name in their color and what they said, top right, for a while. */
+  private onSaid(name: string, color: number, body: string) {
+    this.dropSaid();
+    const text = normalize(body) || '...', W = 170, pad = 5;
+    const who = this.add.bitmapText(-W + pad, pad, 'pixel', normalize(name).toUpperCase()).setTint(color);
+    const words = this.add.bitmapText(-W + pad, pad + 10, 'prose', text.length > 110 ? `${text.slice(0, 107)}...` : text).setTint(PALETTE[20]).setMaxWidth(W - pad * 2);
+    const h = Math.ceil(words.y + words.height + pad);
+    const back = this.add.rectangle(-W, 0, W, h, PALETTE[24], 0.88).setOrigin(0, 0);
+    const edge = this.add.rectangle(-W, 0, 2, h, color).setOrigin(0, 0);
+    const c = this.said = this.add.container(this.scale.width - 8, 24, [back, edge, who, words]).setSize(W, h).setDepth(30).setAlpha(0);
+    sound.letter();
+    this.tweens.add({ targets: c, alpha: 1, duration: 250 });
+    this.tweens.add({ targets: c, alpha: 0, delay: CHAT.toastMs, duration: 600, onComplete: () => { if (this.said === c) this.dropSaid(); } });
+  }
+  private dropSaid() {
+    if (!this.said) return;
+    this.tweens.killTweensOf(this.said);
+    this.said.destroy();
+    this.said = undefined;
   }
 
   /** The current goal (src/scenes/planet/Goal.ts), bottom left: what it is, and under it what to do next. It lights up

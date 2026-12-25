@@ -268,6 +268,8 @@ export interface ReplicantSummary {
   id: string;
   name: string;
   profile_id: string | null;
+  /** who made it (a copy of whom) */
+  parent_id?: string | null;
   status: ReplicantSave['status'];
   star_id: string;
   planet_index: number;
@@ -389,6 +391,9 @@ export interface MindHealth { lastOkAt: string | null; failuresSinceOk: number; 
 /** The family link (src/scenes/HomeScene.ts ?family=): a device that opens it can play every Vessel. */
 export const familyUrl = (code: string) => `${location.origin}${location.pathname}?family=${encodeURIComponent(code)}`;
 
+/** The galaxy's live channel: said() tells the others a message was sent. */
+export interface LiveLink { said(): void; close(): void }
+
 export interface GameStore {
   readonly mode: 'cloud' | 'local';
   /** Wake a copy's mind (null when minds are not available). */
@@ -435,6 +440,11 @@ export interface GameStore {
   /** A letter from one replicant to another (the original talking to a copy): arrives after delaySeconds (light from
    * another star, mailSeconds), at once on the same star. */
   sendMessage(from: ReplicantSave, toId: string, body: string, delaySeconds?: number): Promise<void>;
+  /** What was said between this Vessel and these (the players' chat), newest first. */
+  chat(meId: string, others: string[], limit: number): Promise<Letter[]>;
+  /** Joins the galaxy's live channel (migration 0022) as this Vessel: who is playing now, and a word whenever someone
+   * sent a chat message. Null on this device's storage. */
+  live(meId: string, on: { playing(ids: string[]): void; chat(): void }): Promise<LiveLink | null>;
   /** Takes (returns and clears) what the copies here did in their away wakes (migration 0010). */
   takeMindQueue(star: string, planetIndex: number): Promise<AwayItem[]>;
   /** A player's voice on a wish for the game: for (false), against (true), or none (null). One voice per Vessel. */
@@ -596,6 +606,12 @@ export class LocalStore implements GameStore {
     this.flush();
   }
 
+  async chat(meId: string, others: string[], limit: number) {
+    return this.db.mail.filter((m) => (m.from_replicant === meId && others.includes(m.to_replicant ?? '')) || (m.to_replicant === meId && others.includes(m.from_replicant ?? ''))).slice(0, limit);
+  }
+
+  async live() { return null; }
+
   async sharedJournal(limit: number) { return (this.db.entries ?? []).slice(0, limit); }
 
   async journal(ids: string[]) {
@@ -675,7 +691,7 @@ export class LocalStore implements GameStore {
   }
 
   async listReplicants() {
-    return this.db.replicants.map((r) => ({ id: r.id, name: r.name, profile_id: r.profile_id, status: r.status ?? 'active', star_id: r.star_id, planet_index: r.planet_index, traits: { ...r.traits } }));
+    return this.db.replicants.map((r) => ({ id: r.id, name: r.name, profile_id: r.profile_id, parent_id: r.parent_id ?? null, status: r.status ?? 'active', star_id: r.star_id, planet_index: r.planet_index, traits: { ...r.traits } }));
   }
 
   async discoveredStars() { return [...this.db.discovered]; }
@@ -928,7 +944,7 @@ export class CloudStore implements GameStore {
   }
 
   async listReplicants() {
-    const { data, error } = await this.sb.from('replicants').select('id,name,profile_id,status,star_id,planet_index,traits');
+    const { data, error } = await this.sb.from('replicants').select('id,name,profile_id,parent_id,status,star_id,planet_index,traits');
     if (error) throw error;
     return data as ReplicantSummary[];
   }
@@ -1063,6 +1079,23 @@ export class CloudStore implements GameStore {
   async sendMessage(from: ReplicantSave, toId: string, body: string, delaySeconds = 0) {
     const { error } = await this.sb.from('messages').insert({ galaxy_id: this.galaxyId, from_replicant: from.id, to_replicant: toId, body: body.slice(0, 500), arrives_at: new Date(Date.now() + delaySeconds * 1000).toISOString() });
     if (error) throw error;
+  }
+
+  async chat(meId: string, others: string[], limit: number) {
+    const list = `(${others.join(',')})`;
+    const { data, error } = await this.sb.from('messages').select('id,from_replicant,to_replicant,body,sent_at,arrives_at,read_at')
+      .or(`and(from_replicant.eq.${meId},to_replicant.in.${list}),and(to_replicant.eq.${meId},from_replicant.in.${list})`).order('sent_at', { ascending: false }).limit(limit);
+    if (error) throw error;
+    return (data ?? []) as Letter[];
+  }
+
+  async live(meId: string, on: { playing(ids: string[]): void; chat(): void }) {
+    await this.sb.realtime.setAuth();
+    const ch = this.sb.channel(`galaxy:${this.galaxyId}`, { config: { private: true, presence: { key: meId } } });
+    ch.on('presence', { event: 'sync' }, () => on.playing(Object.keys(ch.presenceState())))
+      .on('broadcast', { event: 'chat' }, () => on.chat())
+      .subscribe((status) => { if (status === 'SUBSCRIBED') void ch.track({}); else on.playing([]); });
+    return { said: () => void ch.send({ type: 'broadcast', event: 'chat', payload: {} }), close: () => void this.sb.removeChannel(ch) };
   }
 
   async sharedJournal(limit: number) {

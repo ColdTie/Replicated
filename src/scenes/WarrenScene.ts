@@ -17,7 +17,8 @@ import type { Below, Warren, WarrenView } from '../entities/Warren';
 import { Fx } from '../fx/Fx';
 import { Lighting, type Light } from '../fx/Lighting';
 import { vignetteFor } from '../fx/textures';
-import { Controls } from '../input/Controls';
+import { Controls, onPress } from '../input/Controls';
+import { NO_INPUT } from './planet/shared';
 import type { ReplicantSave, WarrenItem, WarrenRoom } from '../net/store';
 import { CAVE, GRID_H, GRID_W, allRooms, ladderTile, restOf, type ItemKind } from '../world/warren';
 import { paintWarren } from '../world/warrenPaint';
@@ -118,6 +119,8 @@ export class WarrenScene extends Phaser.Scene implements WarrenView {
     this.lighting = new Lighting(this, hex(WARREN.ambient), DEPTH.dark);
     this.fx = new Fx(this, PALETTE[p.accent[1]], PALETTE[p.accent[2]]);
     this.controls = new Controls(this);
+    onPress(this, ['TAB'], () => void this.host.minds.toggleMenu());
+    onPress(this, ['I'], () => void this.host.minds.toggleJournal());
     this.paint();
 
     // the ladder up, on the back wall of the Entrance; a little daylight falls down the shaft
@@ -393,7 +396,10 @@ export class WarrenScene extends Phaser.Scene implements WarrenView {
     dt = Math.min(dt, 50);
     this.warren.update(dt);
     this.host.tickMinds(dt);
-    const input = this.controls.read();
+    let input = this.controls.read();
+    // the Vessel menu underground: you stand still while it is up
+    if (this.host.minds.resting) { this.host.minds.route(input, dt); input = NO_INPUT; }
+    else if (input.menu) { void this.host.minds.toggleMenu(); input = NO_INPUT; }
     const me = this.me;
     const dashing = time < this.dashUntil;
     let vx = 0, vy = 0;

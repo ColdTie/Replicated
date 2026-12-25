@@ -17,6 +17,8 @@ export interface InputFrame {
   forward: boolean;
   cancel: boolean;
   reply: boolean;
+  /** the Vessel menu: gamepad Select or Start (Tab is its own handler: Minds.setupMinds) */
+  menu?: boolean;
   /** Optional dash direction (touch swipe); otherwise the player uses its move or facing direction */
   dashDir?: { x: number; y: number };
   /** where on the screen this frame's mouse click (left or right) landed: a click on a copy talks to it */
@@ -49,6 +51,7 @@ export class Controls {
   private padDashWasDown = false;
   private padTalkWasDown = false;
   private padBWasDown = false;
+  private padMenuWasDown = false;
   private padLeftWasDown = false;
   private padRightWasDown = false;
   private queued = { attack: false, dash: false, interact: false, back: false, forward: false, cancel: false, reply: false };
@@ -114,6 +117,9 @@ export class Controls {
       this.padBWasDown = pad.B;
       if (pad.Y && !this.padTalkWasDown) f.interact = true;
       this.padTalkWasDown = pad.Y;
+      const menu = pad.isButtonDown(8) || pad.isButtonDown(9);
+      if (menu && !this.padMenuWasDown) f.menu = true;
+      this.padMenuWasDown = menu;
       if (pad.left && !this.padLeftWasDown) f.back = true;
       this.padLeftWasDown = pad.left;
       if (pad.right && !this.padRightWasDown) f.forward = true;

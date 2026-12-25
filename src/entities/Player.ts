@@ -382,7 +382,7 @@ export class Player {
 
   hurt(fromX: number, fromY: number, damage: number) {
     const now = this.scene.time.now;
-    if (this.dead || this.locked || now < this.invulnUntil || now < this.dashUntil) return;
+    if (this.dead || this.locked || now < this.invulnUntil || now < this.dashUntil || this.scene.minds.safe) return;
     this.invulnUntil = now + PLAYER.invulnMs;
     this.hp = Math.max(0, this.hp - damage);
     this.lastHurtAt = now;

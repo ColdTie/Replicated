@@ -79,7 +79,11 @@ the session's store until the memory ends), `src/scenes/planet/Awakening.ts`, `s
 - Tests: a new `playtest-memory` (the memory writes nothing to the galaxy, SKIP, a reload mid-memory, the waking where
   the maker is, grown, the naming, the celebration).
 
-## Step 4: the Vessel menu (Tab, or a small button by the speaker)
+## Step 4: the Vessel menu (Tab, or a small button by the speaker) (built 2026-12-24)
+
+As built: one panel with the journal (`src/ui/journal.ts`), CHAT in `src/core/chat.ts`; the live channel (migration 0022)
+carries who is playing and a word that a message was sent, the messages are read from the table; without the channel
+the chat looks every few seconds.
 
 - Tab opens it in place of the journal; the journal becomes one of its pages (I still opens it). Opening it pauses
   your play: your Vessel stands still and is safe while the shared world goes on.

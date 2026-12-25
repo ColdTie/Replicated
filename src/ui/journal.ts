@@ -1,13 +1,18 @@
-// The journal (Tab / I, or tap the corner label): the Metanoia as the player reads it. An HTML panel over the canvas
-// with five pages, one tab each:
-//   VESSELS  every Vessel in the galaxy, wherever it is: what it would say to you, its wants, how it is, a word back
-//   LETTERS  every letter to and from you, by Vessel, the newest first; new ones marked since you last looked
+// The Vessel menu (Tab, gamepad Select / Start, or the button by the speaker) and the journal (I, or a tap on the corner
+// label): the Metanoia as the player reads it. While it is open your Vessel stands still and is safe. An HTML panel over
+// the canvas, one tab a page:
+//   VESSELS  your name and a way to change it, the Vessels you made at a glance; then every Vessel in the galaxy,
+//            wherever it is: what it would say to you, its wants, how it is, a word back
+//   CHAT     what the players say to each other (src/core/chat.ts), who is playing now
+//   LETTERS  every letter between you and the copies, by Vessel, the newest first; new ones marked since you last looked
 //   DAYS     the shared journal, grouped by day of life (morning, evening), the maker's answers marked
 //   WISHES   how the Vessels change the game: each wish's support against the threshold (mind.json governance); you
 //            are one voice: FOR or AGAINST
 //   HERE     this world: the copies here, the warren, the buildings, the supplies
 // Since 2026-11-15 the Vessels govern themselves (Steve): no approve / veto here, no SAY NO; AGAINST counts as one voice.
+import { chat } from '../core/chat';
 import { MIND, PALETTE, PLANETS } from '../core/data';
+import CHAT from '../data/chat.json';
 import type { OrreryWorld } from '../core/network';
 import type { Journal, ReplicantSave, ReplicantSummary, Request, SharedEntry } from '../net/store';
 import { distanceLy, planetFor, starById } from '../world/galaxy';
@@ -75,6 +80,17 @@ function ensureStyle() {
   .jn .meter i { width: 12px; height: 8px; background: ${css(PALETTE[23])}; }
   .jn .meter i.f { background: ${css(PALETTE[12])}; }
   .jn .meter i.a { background: ${css(PALETTE[10])}; }
+  .jn .page.chat.on { display: flex; flex-direction: column; height: 100%; }
+  .jn .people { display: flex; flex-wrap: wrap; gap: 6px; }
+  .jn .people b { color: ${css(PALETTE[24])}; background: ${css(PALETTE[9])}; border-radius: 7px; padding: 0 5px; font-size: 10px; margin-left: 5px; font-weight: normal; }
+  .jn .dot { display: inline-block; width: 7px; height: 7px; background: ${css(PALETTE[22])}; margin-right: 6px; }
+  .jn .people .dot { background: none; box-shadow: inset 0 0 0 1px ${css(PALETTE[21])}; }
+  .jn .people .dot.live, .jn .dot.live { box-shadow: none; background: ${css(PALETTE[12])}; }
+  .jn .log { flex: 1; min-height: 60px; overflow-y: auto; overflow-wrap: anywhere; margin: 4px 0; padding: 4px 0; border-top: 1px solid ${css(PALETTE[23])}; border-bottom: 1px solid ${css(PALETTE[23])}; }
+  .jn .log p { margin: 4px 0; }
+  .jn .mine { margin: 2px 0 2px 10px; }
+  .jn .bad { color: ${css(PALETTE[10])}; font-size: 12px; }
+  @media (pointer: coarse) { .jn input { font-size: 16px !important; } }
   .jn .new { color: ${css(PALETTE[9])}; font-size: 10px; letter-spacing: 1px; margin-left: 6px; }
   `;
   document.head.appendChild(s);
@@ -150,9 +166,9 @@ export function support(r: Request) {
 
 // ---------------------------------------------------------------- the view
 
-export type JournalTab = 'vessels' | 'letters' | 'days' | 'wishes' | 'here';
+export type JournalTab = 'vessels' | 'chat' | 'letters' | 'days' | 'wishes' | 'here';
 const TABS: { id: JournalTab; label: string }[] = [
-  { id: 'vessels', label: 'VESSELS' }, { id: 'letters', label: 'LETTERS' }, { id: 'days', label: 'DAYS' },
+  { id: 'vessels', label: 'VESSELS' }, { id: 'chat', label: 'CHAT' }, { id: 'letters', label: 'LETTERS' }, { id: 'days', label: 'DAYS' },
   { id: 'wishes', label: 'WISHES' }, { id: 'here', label: 'HERE' },
 ];
 
@@ -198,7 +214,7 @@ export interface JournalView {
   /** the player's current goal in words (src/scenes/planet/Goal.ts) */
   goal?: { what: string; next: string } | null;
   /** the player's actions */
-  actions?: { talk(id: string, text: string): void; give(id: string): void; changePlayer(): void; vote(id: string, against: boolean | null): void; otherGoal(): void };
+  actions?: { talk(id: string, text: string): void; /** a new name; false if it could not be saved */ rename?(name: string): Promise<boolean>; /** a message to a player; false if it could not be sent */ say(id: string, text: string): Promise<boolean>; /** seconds a message takes to a star */ delay(star: string): number; give(id: string): void; changePlayer(): void; vote(id: string, against: boolean | null): void; otherGoal(): void };
   /** the family link, where there is one: a device that opens it can play every Vessel */
   family?: string | null;
   /** Sparks the original holds (beacons; a Spark birth carries a copy's memories) */
@@ -207,16 +223,32 @@ export interface JournalView {
   spend?: { usd: number; cap: number };
   /** the latest wakes all failed (mind.json health): since when, and the last error */
   quiet?: { since: string; error: string };
-  /** open on this page (else the last one looked at, or LETTERS when one is new) */
+  /** open on this page (else the last one of the journal's looked at, or LETTERS when one is new) */
   tab?: JournalTab;
+  /** it was closed, by whatever way */
+  onClose?(): void;
 }
 
 let open: HTMLElement | null = null;
+let onClosed: (() => void) | undefined;
+/** draws the CHAT page again (messages and people change while it is open) */
+let drawChat: (() => void) | null = null;
+/** the player whose thread is shown */
+let chatWith = '';
+export const refreshChat = () => drawChat?.();
+/** The CHAT page is up, on this player's thread. */
+export const chattingWith = (id: string) => !!open?.querySelector('[data-page=chat].on') && chatWith === id;
 export const journalOpen = () => !!open;
 
 export function closeJournal() {
-  open?.remove();
+  if (!open) return;
+  open.remove();
   open = null;
+  drawChat = null;
+  chat.open = false;
+  const f = onClosed;
+  onClosed = undefined;
+  f?.();
 }
 
 const SEEN_KEY = 'replicated.journal.lettersSeen';
@@ -225,17 +257,17 @@ const load = (k: string) => { try { return localStorage.getItem(k); } catch { re
 const store = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
 
 /** Letters to the player that arrived since the LETTERS page was last opened (per device). */
-export function newLetters(mail: Journal['mail'], meId: string) {
+export function newLetters(mail: Journal['mail'], meId: string, players = new Set<string>()) {
   const seen = Date.parse(load(SEEN_KEY) ?? '') || 0;
   const now = Date.now();
-  return mail.filter((m) => m.to_replicant === meId && Date.parse(m.arrives_at) <= now && Date.parse(m.arrives_at) > seen).length;
+  return mail.filter((m) => m.to_replicant === meId && !players.has(m.from_replicant ?? '') && Date.parse(m.arrives_at) <= now && Date.parse(m.arrives_at) > seen).length;
 }
 
 export function openJournal(v: JournalView) {
   ensureStyle();
   closeJournal();
   const byId = new Map(v.all.map((r) => [r.id, r]));
-  for (const c of v.copies) byId.set(c.id, { id: c.id, name: c.name, profile_id: c.profile_id, status: c.status, star_id: c.star_id, planet_index: c.planet_index, traits: c.traits });
+  for (const c of v.copies) byId.set(c.id, { id: c.id, name: c.name, profile_id: c.profile_id, parent_id: c.parent_id, status: c.status, star_id: c.star_id, planet_index: c.planet_index, traits: c.traits });
   const name = (id: string | null) => (id && byId.get(id)?.name) || (id === v.me.id ? v.me.name : 'someone');
   const colorOf = (id: string | null) => css(PALETTE[(id ? byId.get(id)?.traits.feature : undefined) ?? 10]);
   // a visor color as text on the dark page: the darkest ones lifted toward the page's light ink so a name reads
@@ -249,7 +281,7 @@ export function openJournal(v: JournalView) {
   };
   const now = Date.now();
   const seen = Date.parse(load(SEEN_KEY) ?? '') || 0;
-  const pages: Record<JournalTab, string[]> = { vessels: [], letters: [], days: [], wishes: [], here: [] };
+  const pages: Record<JournalTab, string[]> = { vessels: [], chat: [], letters: [], days: [], wishes: [], here: [] };
   const top: string[] = [];
   if (v.quiet) top.push(`<p class="warn">The minds have been quiet since ${esc(v.quiet.since)}: ${esc(v.quiet.error)}</p>`);
   if (v.spend) top.push(`<p class="mute">${v.spend.usd >= v.spend.cap ? `The minds have spent today's $${v.spend.cap.toFixed(2)} and rest until tomorrow.` : `The minds today: $${v.spend.usd.toFixed(2)} of $${v.spend.cap.toFixed(2)}.`}</p>`);
@@ -263,11 +295,23 @@ export function openJournal(v: JournalView) {
   const others = [...byId.values()].filter((r) => r.id !== v.me.id && (!r.traits.blank || here(r)));
   const lastOf = (r: ReplicantSummary) => Math.max(r.traits.tell?.at ?? 0, ...v.journal.mail.filter((m) => m.from_replicant === r.id).map((m) => Date.parse(m.arrives_at)));
   others.sort((a, b) => Number(here(b)) - Number(here(a)) || lastOf(b) - lastOf(a));
+  // you: your name, and the Vessels you made at a glance
+  pages.vessels.push(`<h3 style="color:${inkOf(v.me.id)}">${esc(v.me.name.toUpperCase())}<small>you, on ${esc(worldName(v.me.star, v.me.planet))}</small></h3>`);
+  if (v.actions?.rename) pages.vessels.push(`<div class="act"><input type="text" maxlength="12" autocomplete="off" placeholder="a new name" data-newname><button type="button" class="b" data-rename>CHANGE NAME</button></div><p class="bad" data-namebad hidden></p>`);
+  const made = [...byId.values()].filter((r) => r.parent_id === v.me.id && r.id !== v.me.id);
+  if (made.length) {
+    const stateOf = (r: ReplicantSummary) => (r.profile_id ? 'handed to a player' : r.traits.held ? 'held asleep' : r.traits.blank ? 'not yet itself' : 'awake');
+    const count = (k: string) => made.filter((r) => stateOf(r) === k).length;
+    const parts = ['awake', 'not yet itself', 'held asleep', 'handed to a player'].filter((k) => count(k)).map((k) => `${count(k)} ${k}`);
+    pages.vessels.push(`<div class="k">YOU HAVE MADE ${made.length} VESSEL${made.length === 1 ? '' : 'S'}: ${esc(parts.join(', '))}</div>`);
+    for (const r of made) pages.vessels.push(`<p class="mine"><span class="dot" style="background:${colorOf(r.id)}"></span><span style="color:${inkOf(r.id)}">${esc(r.name)}</span><small>${esc(where(r))}${stateOf(r) === 'awake' ? '' : `, ${esc(stateOf(r))}`}</small></p>`);
+  } else pages.vessels.push('<p class="mute">You have made no Vessel yet. The Replicator makes one, with a Nous Chip and Ember.</p>');
+  pages.vessels.push(`<div class="k">THE METANOIA</div>`);
   pages.vessels.push(`<p class="lead">${others.length ? `${others.length} other Vessel${others.length === 1 ? '' : 's'} of the Metanoia. A word you send crosses space at the speed of light.` : 'No other Vessel yet.'}</p>`);
   for (const r of others) {
     const t = r.traits;
     const isHere = here(r);
-    const state = t.held ? 'held asleep for a new player' : t.blank ? 'not yet itself' : t.thales ? 'the first Vessel' : r.profile_id ? 'a player' : '';
+    const state = t.held ? 'held asleep for a new player' : t.blank ? 'not yet itself' : t.thales ? 'the first Vessel' : r.profile_id ? (chat.playing.has(r.id) ? 'a player, playing now' : 'a player') : '';
     const mood = isHere ? v.feelings?.[r.id] : undefined;
     const needs = t.needs;
     const card: string[] = [];
@@ -282,14 +326,17 @@ export function openJournal(v: JournalView) {
     const notes = v.journal.notes.filter((n) => n.replicant_id === r.id).slice(0, 6);
     if (notes.length) card.push(`<details><summary>notes (${notes.length})</summary><div>${notes.map((n) => `${esc(n.body)}  (${ago(n.created_at)})`).join('\n')}</div></details>`);
     if (t.held) card.push('<p>Whoever picks its card on the opening screen wakes in it and names it.</p>');
+    else if (r.profile_id && v.actions && chat.people.some((x) => x.id === r.id)) card.push(`<div class="act"><button type="button" class="b" data-chat="${esc(r.id)}">CHAT</button></div>`);
     else if (!t.blank && !t.held && !r.profile_id) card.push(talkBox(r.id, r.name, isHere));
     card.push(`</div>`);
     pages.vessels.push(card.join(''));
   }
 
   // ---- LETTERS: by Vessel, the thread with the newest letter first
-  const mine = v.journal.mail.filter((m) => m.to_replicant === v.me.id || m.from_replicant === v.me.id);
-  const fresh = newLetters(v.journal.mail, v.me.id);
+  // (what the players say to each other is on the CHAT page)
+  const players = new Set([...byId.values()].filter((r) => r.profile_id && r.id !== v.me.id).map((r) => r.id));
+  const mine = v.journal.mail.filter((m) => (m.to_replicant === v.me.id || m.from_replicant === v.me.id) && !players.has(m.from_replicant ?? '') && !players.has(m.to_replicant ?? ''));
+  const fresh = newLetters(v.journal.mail, v.me.id, players);
   const threads = new Map<string, typeof mine>();
   for (const m of mine) {
     const other = m.from_replicant === v.me.id ? m.to_replicant : m.from_replicant;
@@ -451,30 +498,99 @@ export function openJournal(v: JournalView) {
   if (v.actions) pages.here.push('<div class="act"><button type="button" class="b" data-change>PLAY AS SOMEONE ELSE</button></div>');
 
   const carriedCount = openW.filter((r) => support(r) >= need).length;
-  const badge: Partial<Record<JournalTab, number>> = { letters: fresh, wishes: openW.length };
+  const badge: Partial<Record<JournalTab, number>> = { chat: chat.unread(), letters: fresh, wishes: openW.length };
   const remembered = load(TAB_KEY) as JournalTab | null;
   const tab: JournalTab = v.tab ?? (fresh ? 'letters' : remembered && TABS.some((x) => x.id === remembered) ? remembered : 'vessels');
+  // ---- CHAT: who plays, the thread with one of them, a line to write (drawn again as things change)
+  pages.chat.push(`<div class="people" data-people></div><p class="lead" data-about></p><div class="log" data-log></div><p class="bad" data-saybad hidden></p>${v.actions ? `<div class="act" style="margin-left:0"><input type="text" maxlength="${CHAT.max}" autocomplete="off" data-say><button type="button" class="b" data-sayit>SEND</button></div>` : ''}`);
   const el = document.createElement('div');
   el.className = 'jn';
   el.innerHTML = `<div class="book"><header><h2>THE METANOIA</h2><span>${esc(v.place)}${carriedCount ? ` - ${carriedCount} wish${carriedCount === 1 ? '' : 'es'} carried` : ''}</span><button type="button" aria-label="close">x</button></header>`
     + `<nav>${TABS.map((x) => `<button type="button" data-tab="${x.id}">${x.label}${badge[x.id] ? `<b>${badge[x.id]}</b>` : ''}</button>`).join('')}</nav>`
-    + `<div class="pages">${top.join('')}${TABS.map((x) => `<div class="page" data-page="${x.id}">${pages[x.id].join('')}</div>`).join('')}</div></div>`;
+    + `<div class="pages"><div data-lines>${top.join('')}</div>${TABS.map((x) => `<div class="page ${x.id}" data-page="${x.id}">${pages[x.id].join('')}</div>`).join('')}</div></div>`;
+  const q = <T extends HTMLElement>(sel: string) => el.querySelector<T>(sel)!;
+  // (only what changed is written: a button must not be swapped under a finger, nor the log under a selection)
+  const drawn = new WeakMap<HTMLElement, string>();
+  const put = (e: HTMLElement, html: string) => { if (drawn.get(e) === html) return false; drawn.set(e, html); e.innerHTML = html; return true; };
+  const chatPage = () => {
+    const people = [...chat.people].sort((a, b) => Number(chat.playing.has(b.id)) - Number(chat.playing.has(a.id)) || a.name.localeCompare(b.name));
+    if (!people.some((p) => p.id === chatWith)) {
+      const last = chat.messages[0];
+      chatWith = people.find((p) => chat.unread(p.id))?.id ?? (last ? [last.from_replicant, last.to_replicant].find((x) => people.some((p) => p.id === x)) : undefined) ?? people[0]?.id ?? '';
+    }
+    const to = people.find((p) => p.id === chatWith);
+    const shown = q('[data-page=chat]').classList.contains('on');
+    if (shown && to && !document.hidden) chat.markRead(to.id);
+    put(q('[data-people]'), people.map((p) => { const n = chat.unread(p.id); return `<button type="button" class="b${p.id === chatWith ? ' on' : ''}" data-to="${esc(p.id)}"><span class="dot${chat.playing.has(p.id) ? ' live' : ''}"></span>${esc(p.name.toUpperCase())}${n ? `<b>${n}</b>` : ''}</button>`; }).join(''));
+    const total = chat.unread(), tabB = q('[data-tab=chat]');
+    put(tabB, `CHAT${total ? `<b>${total}</b>` : ''}`);
+    const say = el.querySelector<HTMLInputElement>('[data-say]');
+    if (say) { say.disabled = !to; say.placeholder = to ? `say something to ${to.name}` : ''; q<HTMLButtonElement>('[data-sayit]').disabled = !to; }
+    if (!to) { put(q('[data-about]'), ''); put(q('[data-log]'), '<p class="mute">Nobody else plays yet. Make a Vessel, choose HOLD, and send the family link (on the HERE page).</p>'); return; }
+    const s = v.actions?.delay(to.star_id) ?? 0;
+    put(q('[data-about]'), `${esc(where(to))}${chat.playing.has(to.id) ? ', playing now' : ''}. ${s < 1 ? 'Your words arrive at once.' : `Your words take ${s < 90 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`} to cross.`}`);
+    const log = q('[data-log]'), low = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    const lines = chat.thread(to.id).map((m) => {
+      const fromMe = m.from_replicant === v.me.id, flight = inFlight(m.arrives_at);
+      // words still on their way to you are not read before they are here
+      if (!fromMe && flight) return `<p class="mute">Words from ${esc(to.name)} are on their way<small>${flight}</small></p>`;
+      return `<p><span style="color:${inkOf(m.from_replicant)}">${esc(fromMe ? v.me.name : to.name)}</span> ${esc(m.body)}<small>${flight || ago(m.arrives_at)}</small></p>`;
+    });
+    if (put(log, lines.join('') || `<p class="mute">Nothing said yet.</p>`) && low) log.scrollTop = log.scrollHeight;
+  };
+  const say = async () => {
+    const input = q<HTMLInputElement>('[data-say]'), bad = q('[data-saybad]'), text = input.value.trim();
+    if (!text || !chatWith || input.dataset.busy) return;
+    input.dataset.busy = '1';
+    const ok = await v.actions!.say(chatWith, text);
+    delete input.dataset.busy;
+    bad.hidden = ok; bad.textContent = ok ? '' : 'It was not sent. Try again.';
+    if (ok) { if (input.value.trim() === text) input.value = ''; chatPage(); const log = q('[data-log]'); log.scrollTop = log.scrollHeight; }
+  };
+  const rename = async () => {
+    const input = q<HTMLInputElement>('[data-newname]'), bad = q('[data-namebad]'), name = input.value.trim().replace(/\s+/g, ' ');
+    if (!name || !v.actions?.rename || input.disabled) return;
+    input.disabled = true;
+    if (await v.actions.rename(name)) return; // the menu opens again with the new name
+    input.disabled = false; bad.hidden = false; bad.textContent = 'The name was not saved. Try again.';
+  };
   const show = (id: JournalTab) => {
-    store(TAB_KEY, id);
+    if (id !== 'vessels' && id !== 'chat') store(TAB_KEY, id); // the journal opens where it was; the menu has its own first page
     el.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
     el.querySelectorAll<HTMLElement>('[data-page]').forEach((p) => p.classList.toggle('on', p.dataset.page === id));
     if (id === 'letters') { store(SEEN_KEY, new Date().toISOString()); el.querySelector('[data-tab="letters"] b')?.remove(); }
+    q('[data-lines]').hidden = id === 'chat';
     el.querySelector('.pages')!.scrollTop = 0;
+    chat.open = id === 'chat';
+    chatPage();
+    if (id === 'chat') { const log = q('[data-log]'); log.scrollTop = log.scrollHeight; if (matchMedia('(pointer: fine)').matches) el.querySelector<HTMLInputElement>('[data-say]')?.focus(); }
   };
-  show(tab);
   el.addEventListener('pointerdown', (e) => { if (e.target === el) closeJournal(); });
   el.querySelector('header button')!.addEventListener('click', closeJournal);
-  el.addEventListener('keydown', (e) => e.stopPropagation());
+  el.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); closeJournal(); return; }
+    const t = e.target as HTMLElement;
+    if (t.tagName !== 'INPUT') { // a button was the last thing touched: the panel's keys still work
+      if (e.key === 'i' || e.key === 'I') closeJournal();
+      else if (e.key === 'ArrowLeft') stepJournalTab(-1);
+      else if (e.key === 'ArrowRight') stepJournalTab(1);
+      return;
+    }
+    if (e.key !== 'Enter' || e.isComposing || e.repeat) return;
+    if (t.dataset.say !== undefined) void say();
+    else if (t.dataset.newname !== undefined) void rename();
+    else if (t.dataset.talk) t.parentElement?.querySelector<HTMLElement>('[data-send]')?.click();
+  });
   el.addEventListener('keyup', (e) => e.stopPropagation());
   el.addEventListener('click', (e) => {
     const t = (e.target as HTMLElement).closest('button') as HTMLElement | null;
     if (!t) return;
     if (t.dataset.tab) { show(t.dataset.tab as JournalTab); return; }
+    if (t.dataset.to) { chatWith = t.dataset.to; q('[data-saybad]').hidden = true; show('chat'); return; }
+    if (t.dataset.chat) { chatWith = t.dataset.chat; show('chat'); return; }
+    if (t.dataset.sayit !== undefined) { void say(); return; }
+    if (t.dataset.rename !== undefined) { void rename(); return; }
     const a = v.actions;
     if (!a) return;
     if (t.dataset.goal !== undefined) { a.otherGoal(); return; }
@@ -497,7 +613,14 @@ export function openJournal(v: JournalView) {
   });
   document.body.appendChild(el);
   open = el;
+  onClosed = v.onClose;
+  drawChat = chatPage;
+  show(tab);
 }
+
+/** The keys and the gamepad while nothing in the panel has the focus: scroll the page; go to its line to write. */
+export function scrollJournal(dy: number) { const p = open?.querySelector('[data-page=chat].on [data-log]') ?? open?.querySelector('.pages'); if (p) p.scrollTop += dy; }
+export function writeInJournal() { open?.querySelector<HTMLInputElement>('.page.on input[type=text]:not([readonly])')?.focus(); }
 
 /** Left / Right while the journal is open: the page before or after (the game's own keys stay with the game). */
 export function stepJournalTab(dir: 1 | -1) {

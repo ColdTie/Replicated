@@ -368,9 +368,15 @@ src/scenes/TravelScene   departure orbit (globe, giant behind a moon), warp, rea
 src/input/Controls.ts    keyboard + gamepad + touch state merged into one input frame (attack, dash, interact; the talk
                          box's next/back/close/reply while it is open); onPress: a key handler that takes each press once
                          (Phaser hands a frame's key events to the scene again whenever another one arrives in it)
-src/ui/journal.ts        the journal (Tab / I), "THE METANOIA": VESSELS (every Vessel in the galaxy: where, purpose
+src/core/chat.ts         the players' chat (chat.json): one for the whole game; reads GameStore.chat every few seconds and at
+                         the live channel's word (GameStore.live, migration 0022: who is playing, 'a message was sent'),
+                         tells of a message once its light has arrived, unread counts per device
+src/ui/journal.ts        the Vessel menu (Tab, gamepad Select / Start, the button by the speaker) and the journal (I), one
+                         panel; open, your Vessel stands still and nothing hurts it (Minds.resting / safe, also
+                         underground): CHAT (the players), and VESSELS (your name and CHANGE NAME, the Vessels you made
+                         at a glance, then every Vessel in the galaxy: where, purpose
                          and company, what it would say to you, its wants, a letter back at light speed), LETTERS (all
-                         to and from you, by Vessel, NEW since you last looked), DAYS (the shared journal by day of
+                         between you and the copies, by Vessel, NEW since you last looked), DAYS (the shared journal by day of
                          life), WISHES (each wish's support against the threshold, FOR / AGAINST), HERE (this world)
 src/ui/overlay.ts        HTML forms over the canvas (sign-in; askName: a Vessel names itself at its first wake)
 src/ui/planetMenu.ts     the planet menu beside the star map (HTML): RECENT and CLOSEST worlds, each row's details; a row
@@ -401,6 +407,7 @@ supabase/functions/mind/ the minds (index.ts); kit.json and warren.ts are genera
 tools/test.mjs           `npm test`: tools/check-mind-tools.mjs (the mind's tool schemas, the cause of both mind
                          outages) then every tools/playtest*.mjs; .github/workflows/test.yml runs it on every PR
 src/core/routes.ts       charted routes (migration 0017): loaded with every star map, isCharted, chart (a flight)
+supabase/migrations/0022 the galaxy's private live channel 'galaxy:<id>': only its members listen and send
 supabase/migrations/0017 routes and chart_route; a copy's travel and birth are in the mind function (travel, make_vessel)
 supabase/migrations/0016 the day run's job (mind-day) and the `day` kind of mind_runs; mind.json day, awayRun(req, "day")
 supabase/migrations/0015 the two journals (journal: public / private; journal_public for the maker; written only by the
@@ -512,6 +519,8 @@ name, the news told once, a born copy welcomed),
 bed and taken by walking onto it; with a chip WAKE or HOLD opens, Esc spends nothing, WAKE spends the chip and the Ember,
 the maker is free while the body prints with the Cems, nothing more begins meanwhile, the Vessel steps out once; a HOLD
 steps out after a reload; on Earth, without Cems, the Replicator is built on its pad and prints the slow way),
+`node tools/playtest-menu.mjs` (Tab opens VESSELS and its snapshot, standing still and safe meanwhile, a new name kept, I the
+journal, chat across space, words on their way not shown, told once, the button opens them, a phone's screen),
 `node tools/playtest-tutorial.mjs` (the beginning: Thales' two lines, the name and the first growing, no copper or quartz at
 home, the map gated to Gliese 12 b and home, free, Thales' printer words, the wisp, the printer's readout, the trip there
 (growing, copper and quartz, the readout over the ship), the hold brings them home, the printer is fed and lays the rest
@@ -557,7 +566,9 @@ manny in the top-left row links you there. Dash Shift/K/X, gamepad
 B/L1/R2, swipe on the right side. Talk to the copy beside you (a speech mark shows over it): E, right click, gamepad Y,
 or the touch talk button (a mouse click on it works too, for touchscreen laptops); or click (left or right) on any copy
 within `talk.json clickRange` (96 px, six tiles) to talk to that one; in the box E / Space / Enter / click = next, Left = back, Esc / Tab / gamepad B = close,
-R = reply (a letter it answers at once). M or the speaker icon (top right) mutes.
+R = reply (a letter it answers at once). M or the speaker icon (top right) mutes. Tab, gamepad Select or Start, or the
+button beside the speaker opens the Vessel menu, I (or a tap on the corner label) the journal; Left / Right turn the pages,
+Up / Down scroll, attack goes to the line to write, Esc or Tab closes.
 
 URL params: `?local` plays from this device's storage (no sign-in), `?shot=1` skips sign-in and intros and stages a
 screenshot pose (enemies frozen, 9pm, dry; add `&view=base|pond` for other spots),
@@ -635,6 +646,20 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
   2026-12-01) stopped `tools/build-code-view.mjs` in every deploy. Removed; the script skips links and the `test`
   workflow runs it too. After a merge, check that the Pages deploy itself passed.
 - `playtest-talk` checks that Glint faces the player whichever side a slow frame left it on (it failed in CI).
+
+### Session 35d (2026-12-24): the Vessel menu (Steve: "Build the Vessel menu"; plan step 4)
+- **Tab opens the Vessel menu**, the journal's panel with two pages before the journal's own (I opens the journal). It is
+  a pause for you: your Vessel stands still, no creature, storm or doorway takes it, and a moment longer; the shared
+  world goes on.
+- **VESSELS** begins with your name (CHANGE NAME: the row, the profile and the corner label) and the Vessels you made
+  (`parent_id`): awake, not yet itself, held asleep, handed to a player, and where each is.
+- **CHAT** (`src/core/chat.ts`, `chat.json`): any other player's Vessel, on the `messages` table. A message crosses at the
+  travel scale, 2 s a light year (letters stay at `mailSecondsPerLy` 60), at once on the same world, over the same links as
+  letters. Words on their way to you show only as on their way. One that arrives while you play shows top right and
+  lights the button by the speaker. The players' words are no longer among the copies' LETTERS.
+- **The live channel** (migration `0022_live_channel.sql`): Supabase Realtime, private, members only: who is playing now
+  and "a message was sent". Without it the chat still works, by looking every 4 to 15 s, and nobody shows as playing.
+- `tools/playtest-menu.mjs` (new). Next: step 5, seeing each other.
 
 ### Session 35c (2026-12-23): the memory and the awakening (Steve: "Build the memory"; plan step 3)
 - A held Vessel's new player first plays the beginning as a **memory** (`src/core/memory.ts`, `memory.json`): a save of
