@@ -32,4 +32,5 @@ fitToVisibleScreen(game, document.getElementById('game')!);
 // Handles for headless tests and debugging
 import { sound } from './audio/Sound';
 import { session } from './core/session';
-Object.assign(window, { __sound: sound, __session: session });
+import { chat } from './core/chat';
+Object.assign(window, { __sound: sound, __session: session, __chat: chat });

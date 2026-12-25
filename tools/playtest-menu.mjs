@@ -114,6 +114,16 @@ try {
   await page.keyboard.press('Tab');
   await until(() => !document.querySelector('.jn'), 'Tab does not close the menu from the line');
 
+  // ---- a message the page showed before the chat's own look at what arrived is read: not told as new
+  const news = await ev(async (id) => {
+    const chat = window.__chat, ui = window.__game.scene.getScene('ui');
+    await window.__session.store.sendMessage({ id }, window.__session.replicant.id, 'Read at once.', 0);
+    await chat.look(); chat.markRead(id);
+    await new Promise((r) => setTimeout(r, 2500));
+    return ui.said ? 'told' : 'quiet';
+  }, ids.mara);
+  if (news !== 'quiet') fail(`a message already read is told as new (${news})`);
+
   // ---- a message while playing: told once, the button opens it
   await ev((id) => window.__session.store.sendMessage({ id }, window.__session.replicant.id, 'Come and see the tides, they turn at dusk and the whole reef sings.', 1), ids.mara);
   await until(() => !!window.__game.scene.getScene('ui').said, 'the HUD does not tell of a message', null, 25000);

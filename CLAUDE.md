@@ -675,6 +675,8 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
 - CI: the suite outgrew its 30 minutes, so `npm test -- --part i/3` shares it over three machines; `test` (the check main
   requires) passes only if all three do. `playtest-memory` plays its three games one after another, not at once. Wait on
   a timer of the game's own (`scene.time.delayedCall`), not `time.now`, which follows the wall clock.
+- Fixed with it (in the chat since 35d): a message showed up to half a second before it arrived, and one read that way was
+  told as new, so the button opened VESSELS (`journal.ts inFlight`, `chat.ts isNew`; `window.__chat` for the playtests).
 
 ### Session 35d (2026-12-24): the Vessel menu (Steve: "Build the Vessel menu"; plan step 4)
 - **Tab opens the Vessel menu**, the journal's panel with two pages before the journal's own (I opens the journal). It is
