@@ -108,7 +108,7 @@ export class Base {
     });
   }
 
-  private placeReplicator(animate: boolean) {
+  placeReplicator(animate: boolean) {
     this.ghost.setAlpha(0);
     this.pad.stop().setFrame(2);
     const r = this.scene.add.sprite(this.x, this.y + 6, 'replicator').setOrigin(0.5, 1).setDepth(100 + this.y);

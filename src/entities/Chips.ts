@@ -67,6 +67,7 @@ export class Chips {
     }
     sound.spark();
     s.buildings.take(b.id);
+    s.others.took(b.id);
     s.mindLog.push({ t: s.mindClock, text: `${me.name} took a Nous Chip from the Cems' bed: a mind for the next Vessel` });
   }
 }

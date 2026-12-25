@@ -9,6 +9,7 @@ import { sound } from '../audio/Sound';
 import { tex } from '../core/assets';
 import { kitColor } from '../core/body';
 import { PALETTE, SUPPLIES, WARREN } from '../core/data';
+import { applyInto, type Patch } from '../core/merge';
 import { session } from '../core/session';
 import type { Light } from '../fx/Lighting';
 import type { MindAction, WarrenData, WarrenItem, WarrenRoom } from '../net/store';
@@ -36,6 +37,8 @@ export interface WarrenView {
   /** the copy's task changed (work done, now lingering by a bench) */
   onRetask(b: Below): void;
   onLeave(npc: Npc): void;
+  /** something was taken out of a room by another player's game */
+  onGone?(id: string): void;
   sing(npc: Npc, text: string, opts: { silent?: boolean; harmony?: boolean; notes?: string }): void;
 }
 
@@ -412,6 +415,54 @@ export class Warren {
     this.view?.onArrive(b);
   }
 
+  /** Another player's game runs this copy and says it is down here at this task. */
+  mirror(npc: Npc, task: BelowTask, where?: string) {
+    const b = this.below.get(npc);
+    const room = this.data.rooms.find((r) => r.id === where), item = this.data.items.find((i) => i.id === where);
+    if (b && b.task === task && b.room === room && b.item === item) return;
+    if (b && (task === 'linger' || task === 'idle')) {
+      Object.assign(b, { task, room, item, swings: 0, arrived: !this.view });
+      this.view?.onRetask(b);
+      return;
+    }
+    if (b) { this.below.delete(npc); this.view?.onLeave(npc); } else npc.hideBelow();
+    const now: Below = { npc, task, room, item, arrived: !this.view, swings: 0, nextSwingAt: this.clock + 900, until: Infinity };
+    this.below.set(npc, now);
+    this.view?.onArrive(now);
+  }
+
+  /** Another player's game runs the copies from here on: nobody digs for this one. */
+  toGuest() { this.digging.clear(); this.entranceDigger = null; }
+
+  /** This game runs the copies now: those down here go on with what they were at. */
+  toHost() {
+    for (const b of this.below.values()) {
+      if ((b.task === 'dig' || b.task === 'furnish' || b.task === 'improve') && !b.room) b.task = 'idle';
+      if ((b.task === 'dig' || b.task === 'improve') && b.room) this.digging.set(b.room.id, b.npc);
+      b.swings = 0;
+      b.nextSwingAt = this.clock + 900;
+      b.until = this.clock + (b.task === 'rest' ? WARREN.rest.minutes * 30_000 : 2000 + Math.random() * 8000);
+    }
+  }
+
+  /** Another player's game dug, furnished or improved here. */
+  takeUp(p: Patch) {
+    const rooms = new Map(this.data.rooms.map((r) => [r.id, r.dug ? 1 + (r.level ?? 0) : 0]));
+    const items = new Set(this.data.items.map((i) => i.id));
+    applyInto(this.data, p);
+    this.data.hatch = this.hatch;
+    this.refreshHatch();
+    for (const r of this.data.rooms) {
+      const was = rooms.get(r.id) ?? 0;
+      if (!r.dug || was === 1 + (r.level ?? 0)) continue;
+      this.digging.delete(r.id);
+      this.scene.game.events.emit('notice', `${r.name.toUpperCase()} IS ${was ? 'FINER NOW' : 'DUG'}`);
+      if (was) this.view?.onRoomImproved?.(r); else this.view?.onRoomDug(r);
+    }
+    for (const i of this.data.items) if (!items.delete(i.id)) this.view?.onItem(i);
+    for (const id of items) this.view?.onGone?.(id);
+  }
+
   /** The view walked the copy to its spot. */
   arrive(b: Below) {
     b.arrived = true;
@@ -445,6 +496,16 @@ export class Warren {
 
   update(dt: number) {
     this.clock += dt;
+    if (this.scene.others.guest) {
+      // the other game counts the blows; here they are only seen
+      for (const b of this.below.values()) {
+        if ((b.task !== 'dig' && b.task !== 'furnish' && b.task !== 'improve') || !b.arrived || this.clock < b.nextSwingAt) continue;
+        b.swings++;
+        b.nextSwingAt = this.clock + WARREN.swingMs;
+        this.view?.onSwing(b);
+      }
+      return;
+    }
     for (const b of [...this.below.values()]) {
       if (b.task === 'dig') {
         const room = b.room!;

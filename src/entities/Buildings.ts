@@ -14,6 +14,7 @@ import { sound } from '../audio/Sound';
 import { BUILDINGS, madeAt, materialName, PALETTE, SUPPLIES } from '../core/data';
 import { blueprintModel, CAT, designModel, designNeeds, designOpen, designPrintMs, designsKnown, paintTexture, worldView } from '../core/designs';
 import BIO from '../data/bioworks.json';
+import { applyInto, type Patch } from '../core/merge';
 import { session } from '../core/session';
 import type { Light } from '../fx/Lighting';
 import type { Building, MindAction } from '../net/store';
@@ -26,6 +27,8 @@ import { Printer } from './Printer';
 
 interface Placed {
   b: Building; sprite: Phaser.GameObjects.Image; light?: Light; glow?: Phaser.GameObjects.Image; solid?: Phaser.GameObjects.Zone; height: number; printedRows?: number;
+  /** drawn as the finished building */
+  done?: boolean;
   /** a Cem print: its model, how many voxels the drawing shows, when it was last drawn, its lit windows */
   cem?: { m: Model; cut: number; drawnAt: number; lights: Light[]; glows: Phaser.GameObjects.Image[] };
 }
@@ -127,7 +130,7 @@ export class Buildings {
 
   update(time: number, dt: number) {
     for (const p of this.printers.values()) p.update(time, dt);
-    if (time > this.nextTakeOver) { this.nextTakeOver = time + 1500; this.cemsTakeOver(); }
+    if (time > this.nextTakeOver && !this.scene.others.guest) { this.nextTakeOver = time + 1500; this.cemsTakeOver(); }
     // the Cems' prints rise with the clock: redraw a print when a few more voxels are laid
     for (const p of this.placed.values()) {
       const c = p.cem;
@@ -190,6 +193,7 @@ export class Buildings {
   /** A finished design: solid, its windows lit (a light where its glowing voxels show), the ground under it walkable around. */
   private finishCem(p: Placed, animate: boolean) {
     const s = this.scene, c = p.cem!, b = p.b;
+    p.done = true;
     if (c.cut < c.m.volume) { c.cut = c.m.volume; this.drawCem(p); }
     // a thing printed on the bed (a Nous Chip) is no building: it waits on the salt to be taken (src/entities/Chips.ts)
     if (c.m.def.place === 'bed') {
@@ -223,9 +227,7 @@ export class Buildings {
     if (!this.scene.bioworks?.awake || this.scene.visit) return;
     for (const b of this.list) {
       if (b.vetoed || b.built || this.printed(b) || !b.approved || !b.paid || b.by === 'thales') continue;
-      const old = this.placed.get(b.id);
-      if (old) { old.sprite.destroy(); if (old.light) this.scene.lighting.remove(old.light); old.glow?.destroy(); old.solid?.destroy(); this.placed.delete(b.id); }
-      this.printers.get(b.id)?.fold(); this.printers.delete(b.id);
+      this.tearDown(b.id);
       this.workers.delete(b.id);
       b.cems = true;
       const m = blueprintModel(b);
@@ -332,18 +334,75 @@ export class Buildings {
   take(id: string) {
     const i = this.list.findIndex((b) => b.id === id);
     if (i < 0) return;
-    const p = this.placed.get(id);
+    this.tearDown(id);
+    this.list.splice(i, 1);
+    this.save();
+  }
+
+  /** Another player took it: gone here too, and nothing to save. */
+  gone(id: string) {
+    const i = this.list.findIndex((b) => b.id === id);
+    if (i < 0) return;
+    this.tearDown(id);
+    this.list.splice(i, 1);
+  }
+
+  /** Nothing of it is left in the world (its place in the list is the caller's). */
+  private tearDown(id: string) {
+    const p = this.placed.get(id), s = this.scene;
     if (p) {
-      p.sprite.destroy();
-      for (const l of p.cem?.lights ?? []) this.scene.lighting.remove(l);
+      p.sprite.destroy(); p.glow?.destroy(); p.solid?.destroy();
+      if (p.light) s.lighting.remove(p.light);
+      for (const l of p.cem?.lights ?? []) s.lighting.remove(l);
       for (const g of p.cem?.glows ?? []) g.destroy();
       this.placed.delete(id);
     }
     this.printers.get(id)?.fold();
     this.printers.delete(id);
-    this.list.splice(i, 1);
-    this.save();
+    s.bioworks?.stopFlow(id);
   }
+
+  /** Other players changed the buildings here: what they chose rises, what they finished stands, what they took is gone. */
+  takeUp(p: Patch) {
+    applyInto(this.list, p);
+    const here = new Set(this.list.filter((b) => !b.vetoed && !b.unplaced).map((b) => b.id));
+    for (const id of [...this.placed.keys()]) if (!here.has(id)) { this.tearDown(id); this.workers.delete(id); }
+    for (const b of this.list) {
+      if (!here.has(b.id)) continue;
+      let q = this.placed.get(b.id);
+      // moved to another lot, or taken up by the Cems: drawn anew
+      if (q && (q.sprite.x !== b.x || q.sprite.y !== b.y + 2 || (this.printed(b) && !q.cem))) { this.tearDown(b.id); q = undefined; }
+      if (!q) { this.place(b, false); continue; }
+      if (b.built && !q.done) this.complete(b, undefined, true);
+      else if (!b.built && !q.cem) { this.refresh(q, false); this.printerFor(b); }
+    }
+  }
+
+  /** After saves of two players met: a building whose last layers were laid by both is finished, and of two on one lot
+   * the later one moves to a free lot. */
+  settle() {
+    const s = this.scene, st = s.townState;
+    for (const b of this.list) if (!b.built && !b.vetoed && b.paid && !this.printed(b) && b.progress >= this.swingsFor(b)) this.complete(b);
+    const at = new Map<number, Building | null>();
+    for (const [id, i] of Object.entries(st.civic)) if (!this.list.some((b) => b.id === id)) at.set(i, null);
+    for (const b of [...this.list].sort((x, y) => x.at - y.at)) {
+      const i = st.civic[b.id];
+      if (i === undefined || b.vetoed) continue;
+      if (!at.has(i)) { at.set(i, b); continue; }
+      const free = this.printLot();
+      if (free < 0) continue;
+      const spot = buildingSpot(s.map.town.lots[free]);
+      st.civic[b.id] = free; b.x = spot.x; b.y = spot.y;
+      at.set(free, b);
+      this.tearDown(b.id);
+      this.place(b, false);
+      s.markTown();
+      this.save();
+    }
+  }
+
+  /** The copies are run by another player's game now: nobody works here for this one. */
+  clearWorkers() { this.workers.clear(); }
 
   /** A design standing finished at once, free (screenshots and playtests stage the later designs with it). */
   standNow(id: string): Building | null {
@@ -380,6 +439,7 @@ export class Buildings {
       this.printers.get(b.id)?.pulse();
       this.scene.events.emit('building-blow', b);
     } else {
+      p.done = true;
       sprite.setAlpha(1).clearTint().setCrop();
       if (!p.solid) p.solid = this.scene.addSolid(b.x, b.y - b.h * 4, b.w * 16, b.h * 8);
       if (!p.light) {
@@ -456,8 +516,7 @@ export class Buildings {
     delete this.scene.townState.civic[b.id];
     this.scene.markTown();
     const p = this.placed.get(id);
-    if (p) { p.sprite.destroy(); p.light && this.scene.lighting.remove(p.light); p.glow?.destroy(); p.solid?.destroy(); this.placed.delete(id); }
-    this.printers.get(id)?.fold(); this.printers.delete(id);
+    if (p) this.tearDown(id);
     this.save();
     this.scene.mindLog.push({ t: this.scene.mindClock, text: `${session.replicant?.name ?? 'the original'} vetoed ${b.name}` });
   }
@@ -645,7 +704,8 @@ export class Buildings {
     return true;
   }
 
-  private complete(b: Building, npc?: Npc) {
+  /** It stands. told: another player's game finished it and saved it so. */
+  private complete(b: Building, npc?: Npc, told = false) {
     b.built = true;
     const p = this.placed.get(b.id);
     if (p?.cem) { b.progress = 1; this.finishCem(p, true); this.scene.bioworks?.stopFlow(b.id); }
@@ -657,7 +717,7 @@ export class Buildings {
       if (b.by !== 'thales') this.scene.time.delayedCall(2600, () => { pr.fold(); this.printers.delete(b.id); });
     }
     this.scene.events.emit('building-done', b);
-    this.save();
+    if (!told) this.save();
     const helpers = b.helpers.map((id) => this.scene.npcs.find((n) => n.data.id === id)?.data.name ?? (id === session.replicant?.id ? session.replicant.name : 'someone'));
     this.scene.mindLog.push({ t: this.scene.mindClock, text: `${b.name} is built (${helpers.join(', ')})` });
     this.scene.game.events.emit('notice', `${b.name.toUpperCase()} IS BUILT`);

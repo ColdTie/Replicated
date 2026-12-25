@@ -185,6 +185,9 @@ class SoundEngine {
     } catch { /* no media element */ }
   }
 
+  /** This tab rests (its Vessel is played elsewhere): nothing sounds here any more, whatever is pressed. */
+  rest() { this.start = () => {}; this.iosAudio?.pause(); void this.ctx?.close().catch(() => {}); }
+
   setMuted(m: boolean) {
     this.muted = m;
     try { localStorage.setItem('mute', m ? '1' : '0'); } catch { /* storage blocked */ }

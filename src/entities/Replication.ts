@@ -72,6 +72,23 @@ export class Replication {
     if (!s.shot && !s.visit) { s.pending.replication = this.state; void s.flushPlanet(); }
   }
 
+  /** Another player's game began a Vessel here, or it has stepped out there. */
+  takeUp(st: Replicating | null) {
+    if (this.finishing || (st && this.state && st.row.id === this.state.row.id)) return;
+    this.clearForming();
+    if (this.light) { this.scene.lighting.remove(this.light); this.light = undefined; }
+    if (this.flowing) { this.flowing = false; this.scene.bioworks?.stopFlow(FLOW); }
+    // two of us stood at it in the same moment and theirs was taken: yours comes back out, chip and Ember
+    const mine = this.state, me = session.replicant;
+    if (st && mine && me && mine.by === me.id && st.by !== me.id && Date.now() < mine.start + mine.ms) {
+      me.traits.chips = (me.traits.chips ?? 0) + 1;
+      this.scene.game.events.emit('chips', me.traits.chips);
+      session.store?.patchTraits(me.id, { chips: me.traits.chips }).catch((e) => console.warn('chip save failed', e));
+      this.scene.addEmbers(DRIFT.cost);
+    }
+    this.state = st;
+  }
+
   private clearForming() {
     const f = this.forming;
     if (!f) return;
@@ -142,9 +159,17 @@ export class Replication {
     this.clearForming();
     if (this.light) { const l = this.light; this.light = undefined; this.scene.tweens.add({ targets: l, intensity: 0, duration: 900, onComplete: () => this.scene.lighting.remove(l) }); }
     if (this.flowing) { this.flowing = false; this.scene.bioworks?.stopFlow(FLOW); }
-    const cleared = () => { if (this.state === st) { this.state = null; this.save(); } this.finishing = false; };
+    const cleared = () => {
+      this.finishing = false;
+      if (this.state !== st) return;
+      // (another player here may have begun the next one already)
+      const next = session.planet?.data.replication;
+      if (next && next.row.id !== st.row.id) { this.state = next; return; }
+      this.state = null;
+      this.save();
+    };
     // (already among the copies here: it stepped out before, only the empty Replicator was not saved)
-    if (this.scene.npcs.some((n) => n.data.id === st.row.id)) { cleared(); return; }
+    if (this.scene.npcs.some((n) => n.data.id === st.row.id || n.birthId === st.row.id)) { cleared(); return; }
     this.scene.bornAt(st.row, at.x, at.y, st.elder, cleared);
   }
 }

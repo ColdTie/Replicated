@@ -97,17 +97,19 @@ the chat looks every few seconds.
 - JOURNAL: what the copies here remember, as today.
 - Keyboard, mouse, touch and gamepad. Tests: a new `playtest-menu`.
 
-## Step 5: seeing each other
+## Step 5: seeing each other (built 2026-12-25)
 
-- One live channel per world: each player sends where they are, which way they face and what they are doing about
-  eight times a second; the others draw them (body, name), smoothed. They walk, dash and swing; nobody can
-  hurt anyone.
-- The copies: today each player's game runs its town's copies by itself, so two players in one town would see them in
-  different places and double their work. The first player on a world runs its copies and sends them; the others see
-  them; when that player leaves, the next one takes over.
-- The store and the buildings already sync through the database (every 4 s); live print progress comes through the
-  channel.
-- Tests: two headless browsers on one world.
+- One live channel per world (`world:<galaxy>:<star>:<planet>`, members only, migration 0023): each player says where they
+  are up to five times a second while they move near another, once a second when far, every two seconds when still.
+  The others draw their body, light and name, gliding between those words; they walk, dash and swing; nobody can hurt
+  anyone. Down in the warren they see each other too.
+- The copies: one game runs them (someone up here before someone in the warren before someone in a menu, then who came
+  first) and says where they are three times a second; in the others they only follow. When it leaves, the next takes over.
+- Saves: a game sends only what it changed and takes up what the others changed (`src/core/merge.ts`, the database's
+  `merge_planet_state`), so nobody's gathering or building is overwritten.
+- One Vessel is played on one device at a time: opened a second time, the first one rests (PLAY HERE takes it back).
+- Creatures, storms and wildlife stay each player's own.
+- Tests: `tools/playtest-players.mjs` (two pages on one world), `tools/check-merge.mjs`.
 
 ## Later: more bases on the homeworld
 

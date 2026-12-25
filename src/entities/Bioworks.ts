@@ -22,7 +22,7 @@ import { session } from '../core/session';
 import BIO from '../data/bioworks.json';
 import HOMEWORLD from '../data/homeworld.json';
 import type { Light } from '../fx/Lighting';
-import type { Building, PlanetSave } from '../net/store';
+import type { Building, PlanetData, PlanetSave } from '../net/store';
 import type { PlanetScene } from '../scenes/PlanetScene';
 import { roofHeight } from '../world/buildingPaint';
 import { buildingDoor, type Lot } from '../world/town';
@@ -338,6 +338,25 @@ export class Bioworks {
     return true;
   }
 
+  /** Another player seeded a bed here, or gave it the strain. */
+  takeUp(d: PlanetData) {
+    const bed = d.cembed;
+    if (!bed) return;
+    if (this.active) {
+      if (bed.strain && bed.strain !== this.strain && this.mats.length) { this.strain = bed.strain; this.brighten(); }
+      return;
+    }
+    const g = this.ghost;
+    if (g?.seeding) return;
+    if (g) { g.gfx.destroy(); g.jar.destroy(); this.scene.lighting.remove(g.light); g.readout.destroy(); this.ghost = undefined; this.ring?.clear(); }
+    this.reserve(session.planet);
+    if (!this.lot) return;
+    this.active = true;
+    this.strain = bed.strain;
+    this.place(session.planet);
+    this.wake(true, 'THE CEMS TAKE TO THE SALT: THIS WORLD CAN BUILD');
+  }
+
   /** Where a copy tends the bed: a point on the salt's rim (north or south, clear of the mound and the fungus) near it. */
   tendSpot(x: number, y: number): Pt | null {
     if (!this.active || !this.awake || !this.lot) return null;
@@ -558,8 +577,18 @@ export class Bioworks {
 
   /** The bed takes up the strain: its Cems flash, then breathe quicker. Saved with the bed (data.cembed.strain). */
   private adopt(notice?: string) {
-    const s = this.scene, c = this.center;
+    const s = this.scene;
     this.strain = BIO.strain.id;
+    this.brighten();
+    if (notice) s.time.delayedCall(900, () => s.game.events.emit('notice', notice));
+    const data = { ...(session.planet?.data.cembed ?? { at: Date.now() }), strain: this.strain };
+    if (session.planet) session.planet.data.cembed = data;
+    if (!s.shot && !s.visit) { s.pending.cembed = data; void s.flushPlanet(); }
+  }
+
+  /** The strain goes through the bed: its Cems flash, then breathe quicker. */
+  private brighten() {
+    const s = this.scene, c = this.center;
     for (const m of this.mats) {
       m.sprite.anims.timeScale = this.breath;
       m.sprite.setTintFill(PALETTE[12]);
@@ -568,10 +597,6 @@ export class Bioworks {
     s.fx.sparks(c.x, c.y - 4, PALETTE[12], 16);
     s.fx.sparks(c.x, c.y - 4, PALETTE[19], 6);
     sound.cemsWake({ x: c.x, y: c.y });
-    if (notice) s.time.delayedCall(900, () => s.game.events.emit('notice', notice));
-    const data = { ...(session.planet?.data.cembed ?? { at: Date.now() }), strain: this.strain };
-    if (session.planet) session.planet.data.cembed = data;
-    if (!s.shot && !s.visit) { s.pending.cembed = data; void s.flushPlanet(); }
   }
 
   /**

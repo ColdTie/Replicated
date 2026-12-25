@@ -105,7 +105,7 @@ function ago(iso: string) {
   return `${Math.round(h / 24)} d ago`;
 }
 function inFlight(iso: string) {
-  const s = Math.round((Date.parse(iso) - Date.now()) / 1000);
+  const s = Math.ceil((Date.parse(iso) - Date.now()) / 1000); // (up: nothing is here before it is)
   if (s <= 0) return '';
   if (s < 90) return `arrives in ${s} s`;
   if (s < 5400) return `arrives in ${Math.round(s / 60)} min`;

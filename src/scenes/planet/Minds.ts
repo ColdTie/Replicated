@@ -342,6 +342,7 @@ export class Minds {
         this.s.game.events.emit('tell', npc.data.id);
       }
     }
+    if (res.actions?.length) this.s.others.say('rows', 0);
   }
 
   /** Advances the minds' clock; the warren view calls this too, so the copies keep waking while you are below. */
@@ -349,6 +350,12 @@ export class Minds {
     if (this.s.shot || this.s.visit || this.s.stopped || !session.store || !this.s.npcs.length) return;
     this.mindClock += dt;
     const time = this.mindClock;
+    if (this.s.others.guest) {
+      // another player's game wakes the copies; should it leave, they go on here a little later
+      this.s.npcs.forEach((n, i) => this.nextWake.set(n, time + MIND.firstWakeMs + i * MIND.staggerMs));
+      this.chorusAt = Math.max(this.chorusAt, time + 40_000);
+      return;
+    }
     this.firstWakeAt ??= time + MIND.firstWakeMs;
     this.s.npcs.forEach((n, i) => { if (!this.nextWake.has(n)) this.nextWake.set(n, this.firstWakeAt! + i * MIND.staggerMs); });
     if (!this.mindBusy && !this.talkWaiting) {
@@ -371,6 +378,7 @@ export class Minds {
 
   /** A copy clears the nearest standing tree near the base to make room (cut_tree): walks over, swings, the tree falls and stays down. */
   cutTree(npc: Npc) {
+    if (npc.puppet) { this.s.others.ask('cut', npc.data.id); return true; }
     const tree = this.s.cuttableTrees(npc)
       .sort((a, b) => Math.hypot(a.x - npc.x, a.y - npc.y) - Math.hypot(b.x - npc.x, b.y - npc.y))[0];
     if (!tree) return false;
@@ -393,6 +401,13 @@ export class Minds {
   /** The tree comes down away from `fromX` and is gone for good (planet_states.data.felled). */
   private fell(t: PlanetScene['trees'][number], fromX: number) {
     const s = this.s;
+    this.comeDown(t, fromX);
+    s.pending.felled = [...new Set([...(session.planet?.data.felled ?? []), ...(s.pending.felled ?? []), t.index])];
+  }
+
+  /** The tree falls (here, or a copy felled it in another player's game). */
+  comeDown(t: PlanetScene['trees'][number], fromX: number) {
+    const s = this.s;
     t.alive = false;
     t.zone.destroy();
     const dir = fromX < t.x ? 1 : -1;
@@ -401,11 +416,11 @@ export class Minds {
       if (Math.hypot(s.player.x - t.x, s.player.y - t.y) < 220) sound.stomp();
       s.tweens.add({ targets: t.sprite, alpha: 0, duration: 1200, delay: 600, onComplete: () => t.sprite.destroy() });
     } });
-    s.pending.felled = [...new Set([...(session.planet?.data.felled ?? []), ...(s.pending.felled ?? []), t.index])];
   }
 
   /** A copy takes down one of its own builds (nearest of that kind). */
   demolish(npc: Npc, kind: string) {
+    if (npc.puppet) { this.s.others.ask('demolish', npc.data.id, kind); return; }
     const s = this.s.village.ownBuilds(npc.data.id, kind, npc)[0];
     if (!s) return;
     npc.startChore({
@@ -451,6 +466,7 @@ export class Minds {
     if (session.memory) { chat.stop(); return; }
     chat.onChange = () => { refreshChat(); ev.emit('unread', chat.unread()); };
     chat.onArrive = (m, from) => { if (!chattingWith(from.id)) ev.emit('said', from.name, PALETTE[from.traits.feature ?? 10], m.body); };
+    chat.onTaken = () => void this.s.others.rest();
     chat.begin(st, me);
   }
 
@@ -477,6 +493,7 @@ export class Minds {
     const was = me.name;
     me.name = name;
     me.traits.unnamed = false;
+    this.s.others.announce();
     if (session.profile) session.profile.name = name;
     this.s.announceLocation();
     this.mindLog.push({ t: this.mindClock, text: `${was} is called ${name} now` });

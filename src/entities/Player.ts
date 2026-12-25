@@ -317,6 +317,7 @@ export class Player {
     if (heavy) squash(this.scene, this.sprite, 1.35, 0.75, 120);
     else squash(this.scene, this.sprite, 1.2, 0.85, 90);
     sound.swing(heavy);
+    this.scene.others.act('swing', { x: this.aim.x, y: this.aim.y, h: heavy, b: this.combo === 2 });
     this.scene.resolveAttack(hx, hy, radius, this.aim, heavy);
   }
 
@@ -335,6 +336,7 @@ export class Player {
     this.scene.fx.dust(this.x, this.y + 2, 6);
     squash(this.scene, this.sprite, 1.4, 0.7, 100);
     sound.dash();
+    this.scene.others.act('dash', { x: this.dashDir.x, y: this.dashDir.y });
   }
 
   /** Hologram look for visits while your ship is flying: cool tint and a gentle flicker. */

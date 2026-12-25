@@ -54,6 +54,7 @@ import { isWaking } from '../core/memory';
 import { rememberedLook } from '../fx/remembered';
 import { Tutorial } from './planet/Tutorial';
 import { GoalKeeper } from './planet/Goal';
+import { Others } from './planet/Others';
 import { WakeChoice, type WakeOrHold } from '../ui/wakeChoice';
 import { Hands } from './planet/Hands';
 import { Homecoming } from './planet/Homecoming';
@@ -243,6 +244,7 @@ export class PlanetScene extends Phaser.Scene {
   readonly awakening = new Awakening(this);
   readonly tutorial = new Tutorial(this);
   readonly goals = new GoalKeeper(this);
+  readonly others = new Others(this);
   /** the maker's choice over the Replicator (wake or hold) while it is open */
   choice?: WakeChoice;
 
@@ -300,6 +302,7 @@ export class PlanetScene extends Phaser.Scene {
     this.homeworld.reset();
     this.tutorial.reset();
     this.goals.reset();
+    this.others.reset();
     this.choice = undefined;
     this.bioworks = undefined;
     this.wild = undefined;
@@ -348,6 +351,7 @@ export class PlanetScene extends Phaser.Scene {
     const who: { name: string; color: number }[] = [];
     const me = session.replicant;
     if (me && !this.visit) who.push({ name: me.name.toUpperCase(), color: PALETTE[me.traits.feature ?? PLAYER.feature[1]] });
+    who.push(...this.others.here);
     for (const n of this.npcs) who.push({ name: n.data.name.toUpperCase(), color: PALETTE[n.data.traits.feature ?? PLAYER.feature[1]] });
     this.game.events.emit('location', place, who);
   }
@@ -383,6 +387,7 @@ export class PlanetScene extends Phaser.Scene {
     const m = this.map;
     const pw = m.w * 16, ph = m.h * 16;
     npcRows = this.withScreenshotCopies(npcRows);
+    this.saver.begin(save?.data);
     this.towner.settleTown(save, npcRows);
     save = this.homeworld.found(save);
     session.planet = save;
@@ -596,6 +601,7 @@ export class PlanetScene extends Phaser.Scene {
 
     this.game.events.emit('embers', this.embers);
     this.saver.setupSaving();
+    this.others.begin();
 
     this.scene.launch('ui'); // (re)starts the overlay; the previous planet's shutdown stopped it
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scene.stop('ui'));
@@ -1000,12 +1006,13 @@ export class PlanetScene extends Phaser.Scene {
         .setFillStyle(PALETTE[9], ready && on ? 0.3 : 0);
     }
     for (const n of this.npcs) n.update(time, dt);
-    if (!this.shot && !this.visit) this.village.update(time, dt, this.npcs.reduce((a, n) => a + stat(n.data, 'gather'), 0));
+    this.others.update();
+    if (!this.shot && !this.visit && !this.others.guest) this.village.update(time, dt, this.npcs.reduce((a, n) => a + stat(n.data, 'gather'), 0));
     else this.village.update(time, 0, 0);
     this.updateVesselCue(time, dt);
     this.hands.update(time);
     this.homecoming.update(time);
-    this.trade.update(dt);
+    if (!this.others.guest) this.trade.update(dt);
     this.buildings.update(time, dt);
     this.homeworld.update(time);
     this.goals.update(time);
@@ -1325,6 +1332,8 @@ export class PlanetScene extends Phaser.Scene {
    */
   bornAt(row: ReplicantSave, x: number, y: number, elderId?: string, saved?: () => void) {
     const npc = new Npc(this, { ...structuredClone(row), id: 'pending' }, x, y);
+    npc.birthId = row.id;
+    npc.setPuppet(this.others.guest);
     // its home: the next free lot, recorded under its id once the row is saved
     const lotIndex = nextFreeLot(this.map.town, this.townState, 'home');
     const lot = lotIndex >= 0 ? this.map.town.lots[lotIndex] : undefined;
@@ -1344,6 +1353,7 @@ export class PlanetScene extends Phaser.Scene {
     const done = (r: ReplicantSave, mine: boolean) => {
       const lotIndex = this.townState.lots[lotKey];
       Object.assign(npc.data, r);
+      this.others.say('rows', 0);
       if (elderId && mine) st.inheritNotes(elderId, r.id, DRIFT.spark.notes).catch((e) => console.warn('inherit notes failed', e));
       if (lotIndex !== undefined) { delete this.townState.lots[lotKey]; this.townState.lots[r.id] = lotIndex; this.towner.markTown(); }
       saved?.();
@@ -1358,6 +1368,28 @@ export class PlanetScene extends Phaser.Scene {
     void attempt(0);
     this.pending.npcTick ??= Date.now();
     return npc;
+  }
+
+  /** A copy whose row is here now and who was not (it landed, or was born in another player's game): it takes its lot. */
+  settle(row: ReplicantSave) {
+    const lot = this.towner.homeLot(row.id), v = this.vesselPos;
+    const at = row.pos_x && row.pos_y && this.isWalkable(row.pos_x, row.pos_y) ? { x: row.pos_x, y: row.pos_y } : lot?.yard ?? { x: v.x + 20, y: v.y + 30 };
+    const npc = new Npc(this, row, at.x, at.y);
+    npc.home = lot ? { ...lot.yard } : undefined;
+    npc.setPuppet(this.others.guest);
+    this.npcs.push(npc);
+    this.announceLocation();
+    this.warren.refreshHatch();
+    this.fx.sparks(at.x, at.y - 10, npc.trailColor, 14);
+    this.floatName(npc);
+  }
+
+  /** A copy whose row is not here any more (it flew off, or woke as a player). */
+  unsettle(npc: Npc) {
+    if (npc.below) this.warren.leave(npc);
+    this.npcs = this.npcs.filter((n) => n !== npc);
+    npc.ascend();
+    this.announceLocation();
   }
 
   /** A copy (not blank, up here) standing close to the Replicator's ring: a Spark birth would come from it. */
@@ -1674,6 +1706,7 @@ export class PlanetScene extends Phaser.Scene {
 
   onNodeHit(n: CrystalNode) {
     this.pending.nodes[n.key] = { hits: n.hits, at: Date.now() };
+    this.others.say('node', [n.key, n.hits]);
   }
 
   /** What a fallen creature leaves: its Ember, and the world's own material from a threat (threats.json). */

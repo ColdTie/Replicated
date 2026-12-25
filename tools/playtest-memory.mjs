@@ -163,8 +163,9 @@ async function skipped() {
     await t.page.goto(URL);
     await t.pick(0);
     await t.until(() => window.__session.replicant?.name === 'Steve' && !!window.__scene?.player, null, 'Steve did not load', 30000);
-    await t.ev(() => { window.__said = []; window.__game.events.on('notice', (x) => window.__said.push(x)); });
-    await t.page.waitForTimeout(want ? 9500 : 8500);
+    await t.ev(() => { window.__said = []; window.__game.events.on('notice', (x) => window.__said.push(x)); window.__scene.time.delayedCall(8500, () => { window.__later = true; }); });
+    // by a timer of the game's own (memory.json news.afterMs 6000): its timers run on frames, slower on a slow machine
+    await t.until(() => window.__later, null, 'the landing does not go on', 90000);
     const said = (await t.ev(() => window.__said)).filter((x) => /HAS WOKEN/.test(x));
     log('told', JSON.stringify(said));
     if (said.length !== want || (want && said[0] !== 'ASH HAS WOKEN ON EARTH')) fail(`Steve heard of the waking ${said.length} times, not ${want}`);
@@ -180,6 +181,7 @@ async function skipped() {
   });
   await t.until((p) => { const n = window.__scene.npcs.find((n) => n.data.name === 'Tamsin'); return n.state === 'visit' && Math.hypot(n.x - p.x, n.y - p.y) < 40; }, born, 'nobody came to the newborn', 12000);
 }
-try { await Promise.all([whole(), skipped(), flight()]); } catch (e) { fail(String(e)); } finally { await b.close(); try { process.kill(-server.pid); } catch { /* already stopped */ } }
+// one after another, each one's game closed behind it: three at once starve each other on a small machine
+try { for (const play of [whole, skipped, flight]) { await play(); for (const c of b.contexts()) await c.close(); } } catch (e) { fail(String(e)); } finally { await b.close(); try { process.kill(-server.pid); } catch { /* already stopped */ } }
 log('errors', JSON.stringify(errors));
 process.exit(errors.length ? 1 : 0);

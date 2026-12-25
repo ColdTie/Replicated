@@ -23,6 +23,9 @@ class Chat {
   /** a message has just reached you */
   onArrive?: (m: Letter, from: ReplicantSummary) => void;
 
+  /** this Vessel was opened on another device, which plays it now */
+  onTaken?: () => void;
+
   private store: GameStore | null = null;
   private me = '';
   private link: LiveLink | null = null;
@@ -40,7 +43,7 @@ class Chat {
     this.store = store; this.me = me.id;
     const run = ++this.run;
     void this.look(true).then(() => { if (run === this.run) for (const m of this.arrived()) this.told.add(m.id); });
-    void store.live(me.id, { playing: (ids) => { if (run !== this.run) return; this.playing = new Set(ids); this.onChange?.(); }, chat: () => { if (run === this.run) void this.look(); } })
+    void store.live(me.id, { playing: (ids) => { if (run !== this.run) return; this.playing = new Set(ids); this.onChange?.(); }, chat: () => { if (run === this.run) void this.look(); }, taken: () => { if (run === this.run) this.onTaken?.(); } })
       .then((l) => { if (run === this.run) this.link = l; else l?.close(); }).catch((e) => console.warn('live channel', e));
     this.timer = window.setInterval(() => this.tick(), 1000);
   }
@@ -84,7 +87,8 @@ class Chat {
       this.told.add(m.id);
       any = true;
       const from = this.people.find((r) => r.id === m.from_replicant);
-      if (from) this.onArrive?.(m, from);
+      // (the open page may have shown it before this look: read already, no news)
+      if (from && this.isNew(m)) this.onArrive?.(m, from);
     }
     if (any || this.open) this.onChange?.();
   }
@@ -98,8 +102,9 @@ class Chat {
   private key(id: string) { return `replicated.chat.seen.${this.me}.${id}`; }
   /** Arrived messages not yet read, from one player or from all (per device). */
   unread(id?: string) {
-    return this.arrived().filter((m) => m.from_replicant && (!id || m.from_replicant === id) && Date.parse(m.arrives_at) > (Number(load(this.key(m.from_replicant))) || 0)).length;
+    return this.arrived().filter((m) => m.from_replicant && (!id || m.from_replicant === id) && this.isNew(m)).length;
   }
+  private isNew(m: Letter) { return !!m.from_replicant && Date.parse(m.arrives_at) > (Number(load(this.key(m.from_replicant))) || 0); }
   markRead(id: string) {
     const last = Math.max(0, ...this.arrived().filter((m) => m.from_replicant === id).map((m) => Date.parse(m.arrives_at)));
     if (last > (Number(load(this.key(id))) || 0)) save(this.key(id), String(last));

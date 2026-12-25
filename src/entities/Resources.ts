@@ -114,6 +114,24 @@ export class CrystalNode {
 
   get alive() { return this.hits < this.def.hits; }
 
+  /** Another player struck it (or it has grown again): it stands as they left it, and drops nothing here. */
+  setHits(hits: number) {
+    hits = Math.min(hits, this.def.hits);
+    if (hits === this.hits) return;
+    const was = this.alive, more = hits > this.hits;
+    this.hits = hits;
+    if (more) this.scene.fx.sparks(this.x, this.y - 8, this.def.spark[0], 6);
+    this.applyStage(more);
+    if (was || !this.alive) return;
+    (this.zone.body as Phaser.Physics.Arcade.StaticBody).enable = true;
+    this.bubbles?.start();
+    this.scene.tweens.killTweensOf([this.glow, this.light]);
+    const metal = HARD.includes(this.kind);
+    this.glow.setAlpha(metal ? 0.1 : 0.22);
+    this.scene.tweens.add({ targets: this.glow, alpha: metal ? 0.04 : 0.12, duration: 1600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.applyStage(false);
+  }
+
   hit(dir: Phaser.Math.Vector2) {
     if (!this.alive) return;
     this.hits++;
