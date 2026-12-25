@@ -1,18 +1,18 @@
-// The game's tests: the mind tool check, then every scripted headless playtest, one after another (each starts its
+// The game's tests: the mind tool and merge checks, then every scripted headless playtest, one after another (each starts its
 // own `vite preview` on its own port). Needs a build first: `npm run build && npm test`. CI runs it on every PR
 // (.github/workflows/test.yml). `node tools/test.mjs talk town` runs only the playtests whose names contain those words.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 
 const only = process.argv.slice(2);
-const steps = [['mind tools', 'tools/check-mind-tools.mjs']];
+const steps = [['mind tools', 'tools/check-mind-tools.mjs'], ['merge rules', 'tools/check-merge.mjs']];
 for (const f of fs.readdirSync('tools').filter((f) => /^playtest(-[a-z]+)?\.mjs$/.test(f)).sort())
   steps.push([f.replace(/\.mjs$/, ''), `tools/${f}`]);
 if (!fs.existsSync('dist/index.html')) { console.error('no build: run `npm run build` first'); process.exit(1); }
 
 const results = [];
 for (const [name, file] of steps) {
-  if (only.length && name !== 'mind tools' && !only.some((w) => name.includes(w))) continue;
+  if (only.length && !file.startsWith('tools/check-') && !only.some((w) => name.includes(w))) continue;
   const t = Date.now();
   const r = spawnSync('node', [file], { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 5 * 60_000 });
   const ok = r.status === 0;
