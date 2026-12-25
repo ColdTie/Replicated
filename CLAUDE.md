@@ -407,6 +407,14 @@ supabase/functions/mind/ the minds (index.ts); kit.json and warren.ts are genera
 tools/test.mjs           `npm test`: tools/check-mind-tools.mjs (the mind's tool schemas, the cause of both mind
                          outages) then every tools/playtest*.mjs; .github/workflows/test.yml runs it on every PR
 src/core/routes.ts       charted routes (migration 0017): loaded with every star map, isCharted, chart (a flight)
+src/core/merge.ts        pure: diff / applyPatch: what turns a world's save into another (counts add up, lists by id, nodes and towns
+                         by key; other keys are one value, the last writer's); the SQL in migration 0023 does the same
+                         (tools/check-merge.mjs compares them; MERGE_PG=<conninfo> for a local Postgres)
+src/scenes/planet/Others.ts seeing each other (others.json): the players on this world (GameStore.world, a live channel per
+                         world), drawn and gliding; `guest`: another player's game runs the copies (Npc.puppet follows it);
+                         gate anything the copies or the town do by themselves on !others.guest; say / ask / took; rest():
+                         this Vessel was opened on another device
+supabase/migrations/0023 the worlds' live channels and merge_planet_state (a save as a patch, counted once by its op id)
 supabase/migrations/0022 the galaxy's private live channel 'galaxy:<id>': only its members listen and send
 supabase/migrations/0017 routes and chart_route; a copy's travel and birth are in the mind function (travel, make_vessel)
 supabase/migrations/0016 the day run's job (mind-day) and the `day` kind of mind_runs; mind.json day, awayRun(req, "day")
@@ -414,6 +422,10 @@ supabase/migrations/0015 the two journals (journal: public / private; journal_pu
                          mind function: write_public / write_private, mind.json journal)
 NEEDS.md                 the maker's procedure: what the copies asked for, how proposals are judged, built and answered
 ```
+
+Since 2026-12-25 a world is saved as the difference from what this game last read (`Saving.ts`, `merge_planet_state`); what
+others changed meanwhile comes into the running game (`takeUp` on Buildings, Village, Warren, Bioworks, Replication). Put a
+copy, never a live object, into `pending`.
 
 Saving: the shared Ember pool, node damage, structures (Replicator and the copies' builds) and the copies' banked
 building work live in `planet_states` and are written as atomic deltas
@@ -521,6 +533,9 @@ the maker is free while the body prints with the Cems, nothing more begins meanw
 steps out after a reload; on Earth, without Cems, the Replicator is built on its pad and prints the slow way),
 `node tools/playtest-menu.mjs` (Tab opens VESSELS and its snapshot, standing still and safe meanwhile, a new name kept, I the
 journal, chat across space, words on their way not shown, told once, the button opens them, a phone's screen),
+`node tools/playtest-players.mjs` (two players on one world: they see each other walk, swing and dash, the copies stand in
+the same places in both, both stores add up, a building and a broken node show for the other, one chip is taken once,
+the warren, the copies taken over when the other leaves, one Vessel in two tabs), `node tools/check-merge.mjs` (the merge rules),
 `node tools/playtest-tutorial.mjs` (the beginning: Thales' two lines, the name and the first growing, no copper or quartz at
 home, the map gated to Gliese 12 b and home, free, Thales' printer words, the wisp, the printer's readout, the trip there
 (growing, copper and quartz, the readout over the ship), the hold brings them home, the printer is fed and lays the rest
@@ -600,7 +615,7 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
 5. Story open questions (story/STORY.md), among them whether the ship keeps the name "vessel" and the future of the
    beacons, the lattice and the Spark.
 6. GitHub: require the "test" status check on main.
-7. Two people playing the same Vessel, or on one world, at once overwrite some of each other's saves (plan step 5).
+7. (Answered by session 35e: saves merge, and one Vessel plays on one device at a time.)
 8. Day and night on the generated worlds (session 28): only the homeworld, Earth and Gliese 12 b follow the clock;
    every other world keeps one fixed light, day and night. Give them the day cycle too?
 9. The ship's ring opens the star map only on attack; the hatch, the vault, the Printworks' door and a bed's ghost also
@@ -647,6 +662,17 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
   workflow runs it too. After a merge, check that the Pages deploy itself passed.
 - `playtest-talk` checks that Glint faces the player whichever side a slow frame left it on (it failed in CI).
 
+### Session 35e (2026-12-25): seeing each other (Steve: "Build seeing each other"; plan step 5)
+- **Players on one world see each other** (`src/scenes/planet/Others.ts`, `others.json`): body, name, light, walking,
+  dashing, swinging, also down in the warren; the corner label lists them; IS HERE / HAS GONE. Creatures, storms and
+  wildlife stay each player's own.
+- **One game runs the copies**, the others follow it (`Npc.puppet`, `Warren.mirror`); it changes hands when that player
+  leaves, goes below or opens a menu. A copy you talk to stands still in every game.
+- **Saves merge** (`src/core/merge.ts`, migration `0023_worlds_together.sql`): only the difference is sent, once.
+- **One Vessel, one device**: opened elsewhere, the older one saves, stops and says PLAYING ELSEWHERE.
+- `tools/playtest-players.mjs`, `tools/check-merge.mjs` (new). In `?local` two tabs share the device's storage; the test
+  opens both in one process, since a write reaches another process late.
+
 ### Session 35d (2026-12-24): the Vessel menu (Steve: "Build the Vessel menu"; plan step 4)
 - **Tab opens the Vessel menu**, the journal's panel with two pages before the journal's own (I opens the journal). It is
   a pause for you: your Vessel stands still, no creature, storm or doorway takes it, and a moment longer; the shared
@@ -659,7 +685,7 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
   lights the button by the speaker. The players' words are no longer among the copies' LETTERS.
 - **The live channel** (migration `0022_live_channel.sql`): Supabase Realtime, private, members only: who is playing now
   and "a message was sent". Without it the chat still works, by looking every 4 to 15 s, and nobody shows as playing.
-- `tools/playtest-menu.mjs` (new). Next: step 5, seeing each other.
+- `tools/playtest-menu.mjs` (new). Next: step 5 (35e).
 
 ### Session 35c (2026-12-23): the memory and the awakening (Steve: "Build the memory"; plan step 3)
 - A held Vessel's new player first plays the beginning as a **memory** (`src/core/memory.ts`, `memory.json`): a save of

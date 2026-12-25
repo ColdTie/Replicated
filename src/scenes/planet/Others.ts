@@ -129,6 +129,7 @@ export class Others {
   private since = 0;
   private freshUntil = 0;
   private hidden = false;
+  private open = false;
   private place: Place = 'up';
   /** where you stand down in the warren (WarrenScene says) */
   private under: Me | null = null;
@@ -155,7 +156,7 @@ export class Others {
     void st.world(s.planet.star, s.planet.planetIndex, {
       message: (from, ev, d) => { if (run === this.run) try { this.hear(from, ev, d); } catch (e) { console.warn('world channel', ev, e); } },
       up: () => { if (run === this.run) this.arrive(); },
-    }).then((l) => { if (run === this.run) this.link = l; else l?.close(); }).catch((e) => console.warn('world channel', e));
+    }).then((l) => { if (run !== this.run) { l?.close(); return; } this.link = l; if (this.open) this.arrive(); }).catch((e) => console.warn('world channel', e));
     this.timer = window.setInterval(() => this.keep(), 250);
     const onHide = () => {
       if (document.visibilityState === 'hidden') { this.hidden = true; this.say('bye', 0, true); }
@@ -177,7 +178,7 @@ export class Others {
     window.clearInterval(this.timer);
     this.say('bye', 0, true);
     this.link?.close();
-    this.link = null;
+    this.link = null; this.open = false;
     for (const p of this.peers.values()) p.body = undefined; // (the scene that drew them is going)
     this.peers.clear(); this.copies.clear(); this.taken.clear(); this.talking.clear();
     this.said = undefined;
@@ -185,6 +186,8 @@ export class Others {
 
   /** (Again) on the channel: those already here come before you. */
   private arrive() {
+    this.open = true;
+    if (!this.link) return; // (the channel can open before its handle is here)
     this.since = Date.now();
     this.freshUntil = Date.now() + OTHERS.joinMs;
     this.hello('hello');

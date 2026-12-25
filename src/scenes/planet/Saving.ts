@@ -100,7 +100,7 @@ export class Saving {
     // playing time is counted live (copies carry Embers in), so keep the offline clock fresh about once a minute
     if (s.npcs.length && p.npcTick === undefined && Date.now() - this.npcTickAt > 60_000) p.npcTick = Date.now();
     if (p.npcTick !== undefined) this.npcTickAt = Date.now();
-    const out = this.unsent ?? this.takePending();
+    const again = !!this.unsent, out = this.unsent ?? this.takePending();
     if (!out && !this.stale) return;
     this.saving = true;
     const { star, planetIndex, seed } = s.planet;
@@ -114,6 +114,7 @@ export class Saving {
         // (a world whose row is not there yet)
         if (!row) { await st.loadPlanet(star, planetIndex, seed); row = await st.mergePlanet(star, planetIndex, out.op, out.embers, out.patch); }
         this.unsent = null;
+        if (again) this.again = true; // what was done since goes right after
         sent = applyPatch(this.base, out.patch);
       } else row = await st.loadPlanet(star, planetIndex, seed);
       // (the scene is made once: this answer may come back to another world)
