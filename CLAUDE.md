@@ -672,6 +672,9 @@ Sessions 1 to 22 (the vertical slice through the Cems' swift strain) are in `doc
 - **One Vessel, one device**: opened elsewhere, the older one saves, stops and says PLAYING ELSEWHERE.
 - `tools/playtest-players.mjs`, `tools/check-merge.mjs` (new). In `?local` two tabs share the device's storage; the test
   opens both in one process, since a write reaches another process late.
+- CI: the suite outgrew its 30 minutes, so `npm test -- --part i/3` shares it over three machines; `test` (the check main
+  requires) passes only if all three do. `playtest-memory` plays its three games one after another, not at once. Wait on
+  a timer of the game's own (`scene.time.delayedCall`), not `time.now`, which follows the wall clock.
 
 ### Session 35d (2026-12-24): the Vessel menu (Steve: "Build the Vessel menu"; plan step 4)
 - **Tab opens the Vessel menu**, the journal's panel with two pages before the journal's own (I opens the journal). It is
